@@ -152,6 +152,13 @@ with as_device(devices.PRO2):
     short = routing_schemes.capture("show", fake_model.encode(MODE_ROWS + parts[:40]))
 check("capture refuses when the cross-point count is wrong", short.get("ok"), False)
 check_true("and says why", "changed shape" in (short.get("message") or ""))
+with as_device(devices.PRO2):
+    old = routing_schemes.capture("show", fake_model.encode(
+        [("SYSTEM", "systemFirmwareVersion", "1.6.8")] + MODE_ROWS + parts[:40]))
+check_true("old firmware is named as the cause, with the fix",
+           old.get("message", "").startswith("The desk's firmware is 1.6.8, older than 1.7.3")
+           and "Updating the desk's firmware" in old.get("message", ""))
+check_true("and no phone caller is blamed", "CallMe" not in old.get("message", ""))
 
 print("\nSAVE and LIST (flat JSON files, one per scheme)")
 with as_device(devices.PRO2):

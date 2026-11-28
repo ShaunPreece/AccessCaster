@@ -13,11 +13,18 @@ it without a cycle.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Optional
 
 import diagnostics
 import rcp_hid
+
+
+def firmware_release(text) -> tuple | None:
+    """A firmware version as a comparable tuple, "1.7.3" -> (1, 7, 3), or None if it has none."""
+    m = re.match(r"\s*(\d+(?:\.\d+)*)", text if isinstance(text, str) else "")
+    return tuple(int(p) for p in m.group(1).split(".")) if m else None
 
 # Known RODECaster USB product ids on the vendor control interface (MI_09).
 #
@@ -605,9 +612,15 @@ class DeviceModel:
     fader: FaderSpec = PRO2_FADERS
     headphones: HeadphoneTypeSpec = HEADPHONE_TYPES
     # The oldest firmware this app has run on with this desk. Older firmware lays the model out
-    # differently (the Pro II's 1.6.8 had a 247-cell routing matrix where 1.7.3 has 516), so reads
-    # guarded on a shape refuse and writes may not take. `desk_firmware.untested` says so.
+    # differently (the Pro II's 1.6.8 has a 247-cell routing matrix where 1.7.3 has 390), so reads
+    # guarded on a shape refuse and writes may not take. Compare through `predates_tested_firmware`.
     oldest_tested_firmware: str = "1.7.3"
+
+    def predates_tested_firmware(self, version) -> bool:
+        """True when `version` is older than `oldest_tested_firmware`. False for a version that
+        cannot be read, so an unreadable one is never blamed."""
+        have, oldest = firmware_release(version), firmware_release(self.oldest_tested_firmware)
+        return have is not None and oldest is not None and have < oldest
 
     # --- Where a channel's INPUT values live -------------------------------------------------
     # ONE ADDRESS, ON EVERY DESK: INPUTSOURCE[source_code]. Read there, written there.

@@ -58,6 +58,14 @@ check_in("every fader level is listed",
          "Fader levels: Mic 1 70 percent, fader 2 empty.", "\n".join(lines))
 check_in("the bank says it is the one selected", "Currently selected SMART pad bank: 2.",
          "\n".join(lines))
+lines = device_section.overview_lines(overview(
+    firmware_untested={"version": "1.6.8", "tested": "1.7.3"}, levels_ok=False,
+    levels_reason="The desk's firmware is 1.6.8, so the fader levels cannot be read."))
+check("old firmware is said straight after the desk's name", lines[1],
+      "The desk's firmware is 1.6.8 and this app is tested on 1.7.3 and later, so some settings "
+      "may not read or take until it is updated.")
+check_in("unreadable fader levels give the reason they were refused",
+         "The desk's firmware is 1.6.8, so the fader levels cannot be read.", "\n".join(lines))
 check("a failed read is its message", device_section.overview_lines(
     {"ok": False, "message": "No desk."}), ["No desk."])
 

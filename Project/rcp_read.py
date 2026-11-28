@@ -657,6 +657,21 @@ def read_output_modes(blob: bytes) -> list:
     return block_values(blob, "MIXMINUSES", "outputMixMinus", "int")
 
 
+def matrix_shape_refusal(blob: bytes, cannot: str) -> str:
+    """Why `cannot` (e.g. "the routing") cannot be read from a matrix that is not the expected
+    shape, in words. Firmware older than any tested lays the grid out differently for good, and
+    updating it is the fix, so that cause is named whenever the dump shows it. Otherwise the shape
+    is put down to a connected CallMe caller, which adds cross-points while the call lasts."""
+    dev = devices.get_active_device()
+    fw = keyed_value(blob, _SYSTEM, "systemFirmwareVersion")
+    if dev.predates_tested_firmware(fw):
+        return (f"The desk's firmware is {fw}, older than {dev.oldest_tested_firmware}, and lays "
+                f"out the routing matrix differently, so {cannot} cannot be read. Updating the "
+                "desk's firmware should fix this.")
+    return (f"The routing matrix changed shape, as it does while a CallMe caller is connected, so "
+            f"{cannot} cannot be read reliably right now.")
+
+
 def _read_matrix(blob, prop: str, key: str, cell, cannot: str) -> dict:
     """The matrix grid read, and the ONE copy of it. Reads `prop` for every cross-point by the
     proven formula (read_index = row_stride * source + output) and passes each raw cell through
@@ -683,8 +698,7 @@ def _read_matrix(blob, prop: str, key: str, cell, cannot: str) -> dict:
     raw = block_values(blob, m.block, prop)
     modes_all = read_output_modes(blob)
     if len(raw) != m.cell_count or len(modes_all) < m.output_count:
-        return dict(empty, reason=("The matrix changed shape (a phone caller may be connected), "
-                                   f"so the live {cannot} cannot be read reliably right now."))
+        return dict(empty, reason=matrix_shape_refusal(blob, cannot))
     out = {}
     # EVERY ROW THE GRID CARRIES, whatever mode the desk is in, so the read can never be narrower
     # than what the page offers and a mix scheme captured in Standard still records the Expanded
@@ -706,7 +720,7 @@ def read_matrix_state(blob: bytes | None = None) -> dict:
     Returns {"ok": bool, "reason": str, "excluded": {output: {source: bool}},
              "modes": {output: 0|1|2}}. See _read_matrix for the guards.
     """
-    return _read_matrix(blob, "mixDisabled", "excluded", lambda v: v is True, "it")
+    return _read_matrix(blob, "mixDisabled", "excluded", lambda v: v is True, "the routing")
 
 
 def decode_level_cell(cell) -> dict:
@@ -728,7 +742,7 @@ def read_matrix_levels(blob: bytes | None = None) -> dict:
     Returns {"ok", "reason", "levels": {output: {source: {"level": float|None, "linked": bool}}},
              "modes": {output: 0|1|2}}. See _read_matrix for the guards.
     """
-    return _read_matrix(blob, "mixLevelWithAnchor", "levels", decode_level_cell, "levels")
+    return _read_matrix(blob, "mixLevelWithAnchor", "levels", decode_level_cell, "the mix levels")
 
 
 if __name__ == "__main__":

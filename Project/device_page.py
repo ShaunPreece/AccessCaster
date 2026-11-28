@@ -367,7 +367,8 @@ def overview(fresh: bool = True) -> dict:
     cues = rcp_read.strip_values(blob, "channelCueEnable")
 
     # The anchor lookup, guarded on the matrix keeping its expected shape - the same guard
-    # rcp_read uses, because a connected SIP caller shifts the grid and every index would be wrong.
+    # rcp_read uses, because old firmware or a connected SIP caller shifts the grid and every index
+    # would be wrong.
     cells = rcp_read.block_values(blob, dev.matrix.block, "mixLevelWithAnchor")
     shape_ok = len(cells) == dev.matrix.cell_count
 
@@ -431,6 +432,8 @@ def overview(fresh: bool = True) -> dict:
             "monitor_percent": wording.percent(mon) if mon is not None else None,
             "bank": (bank + 1) if bank is not None else None,   # the desk numbers banks from 0
             "levels_ok": shape_ok,
+            "levels_reason": "" if shape_ok else rcp_read.matrix_shape_refusal(
+                blob, "the fader levels"),
             "routing": _overview_routing(blob),
             "message": ""}
 

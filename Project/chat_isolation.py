@@ -111,8 +111,7 @@ class ChatIsolation:
         m = devices.get_active_device().matrix
         excl = [bool(v) for v in rcp_read.block_values(blob, m.block, "mixDisabled", "bool")]
         if len(excl) != m.cell_count:
-            raise RuntimeError("the desk's mix grid is not the shape this expects "
-                               "(a phone caller may be connected)")
+            raise RuntimeError(rcp_read.matrix_shape_refusal(blob, "the Chat mix"))
         got = {src: excl[m.row_stride * src + self.chat] for src in self.sources}
         lv = rcp_read.read_matrix_levels(blob)
         if not lv.get("ok"):
