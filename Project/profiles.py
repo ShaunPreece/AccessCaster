@@ -231,9 +231,9 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
     # level to a non-monitor cross-point is a confirmed write, so no new capability is being
     # assumed here.
     #
-    # The read refuses if the matrix changed shape (a phone caller) or if this device's matrix read
-    # is unverified, so we store null + a note rather than a wrong snapshot. Same blob, no extra
-    # read.
+    # The read refuses if the matrix changed shape (old firmware, a phone caller) or if this
+    # device's matrix read is unverified, so we store null + a note rather than a wrong snapshot.
+    # Same blob, no extra read.
     mix = routing_schemes.capture(safe, blob)
     mix_scheme = mix["scheme"] if mix.get("ok") else None
     matrix_note = "" if mix.get("ok") else mix.get("message", "matrix not readable")
@@ -283,7 +283,7 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
             # the page and the backup cannot drift apart.
             **master_outputs.master_processing(blob),
             # THE WHOLE output mix matrix, as a mix scheme (see the capture comment above), and
-            # why not when it could not be read (a phone caller).
+            # why not when it could not be read.
             "mix_scheme": mix_scheme,
             "matrix_note": matrix_note,
         },

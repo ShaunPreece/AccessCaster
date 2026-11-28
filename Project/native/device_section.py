@@ -51,6 +51,12 @@ def _sentence(text):
     return clean[:1].upper() + clean[1:] + "."
 
 
+def _untested_firmware(old):
+    """`desk_firmware.untested` in words, shared by Current state and the status bar."""
+    return (f"the desk's firmware is {old['version']} and this app is tested on {old['tested']} "
+            "and later, so some settings may not read or take until it is updated")
+
+
 def network_line(n):
     """The unit's internet connection in one sentence. Offline is not a fault in itself, so the
     sentence says what it costs."""
@@ -95,6 +101,9 @@ def overview_lines(d):
     if not d.get("ok"):
         return [d.get("message") or "Could not read the desk."]
     lines = [f"{d.get('device_name') or 'The desk'} connected."]
+    # Old firmware next to the desk's name: it explains any line below that could not be read.
+    if d.get("firmware_untested"):
+        lines.append(_sentence(_untested_firmware(d["firmware_untested"])))
     # A latched pad first: a voice effect makes no noise of its own, so the only symptom is
     # sounding wrong.
     for pad in d.get("pads_engaged") or []:
@@ -113,8 +122,7 @@ def overview_lines(d):
                  "the soloed channels." if soloed else "Nothing is soloed.")
     faders = d.get("faders") or []
     if not d.get("levels_ok"):
-        lines.append("Fader levels could not be read: the matrix changed shape, which usually "
-                     "means a phone caller is connected.")
+        lines.append(d.get("levels_reason") or "The fader levels could not be read.")
     elif faders:
         def level(f):
             if f["label"] == "empty":
@@ -163,11 +171,8 @@ def desk_summary(d):
         alerts.append((f"firmware {update['version']}" if update.get("version")
                        else "a firmware update") + " is available, on the Device page under "
                       "Hardware")
-    old = d.get("firmware_untested")
-    if old:
-        alerts.append(f"the desk's firmware is {old['version']} and this app is tested on "
-                      f"{old['tested']} and later, so some settings may not read or take until it "
-                      f"is updated")
+    if d.get("firmware_untested"):
+        alerts.append(_untested_firmware(d["firmware_untested"]))
     muted = [c["label"] for c in d.get("muted") or []]
     soloed = [c["label"] for c in d.get("soloed") or []]
     if muted:

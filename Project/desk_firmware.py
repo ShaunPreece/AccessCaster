@@ -30,7 +30,6 @@ here writes it, and nothing restarts the desk while it reads True.
 """
 from __future__ import annotations
 
-import re
 import time
 
 import desk_live
@@ -93,21 +92,14 @@ def update(blob: bytes) -> dict:
             "no_internet": bool(state.get("updateNoInternet"))}
 
 
-def _release(text) -> tuple | None:
-    """A firmware version as a comparable tuple, "1.7.3" -> (1, 7, 3), or None if it has none."""
-    m = re.match(r"\s*(\d+(?:\.\d+)*)", text or "")
-    return tuple(int(p) for p in m.group(1).split(".")) if m else None
-
-
 def untested(blob: bytes) -> dict | None:
     """{"version", "tested"} when the desk's firmware is older than any this app has run on with
     that desk (`DeviceModel.oldest_tested_firmware`), else None, as it is for an unread version."""
     fw = version(blob)
-    floor = devices.get_active_device().oldest_tested_firmware
-    have, oldest = _release(fw), _release(floor)
-    if have is None or oldest is None or have >= oldest:
+    dev = devices.get_active_device()
+    if not dev.predates_tested_firmware(fw):
         return None
-    return {"version": fw, "tested": floor}
+    return {"version": fw, "tested": dev.oldest_tested_firmware}
 
 
 def offered(state: dict) -> str:
