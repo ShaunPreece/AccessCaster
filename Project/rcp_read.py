@@ -667,7 +667,7 @@ def matrix_shape_refusal(blob: bytes, cannot: str) -> str:
     if dev.predates_tested_firmware(fw):
         return (f"The desk's firmware is {fw}, older than {dev.oldest_tested_firmware}, and lays "
                 f"out the routing matrix differently, so {cannot} cannot be read. Updating the "
-                "desk's firmware should fix this.")
+                "desk's firmware should fix this, and the Device page, under Hardware, says how.")
     return (f"The routing matrix changed shape, as it does while a CallMe caller is connected, so "
             f"{cannot} cannot be read reliably right now.")
 

@@ -48,6 +48,9 @@ PROPS = ("systemFirmwareVersion", "appUpdateAvailable", "osUpdateAvailable", "up
          "updateComplete", "updateRebootRequested", "updateResetAfterFWURequested")
 # What says an update is offered, or why the desk could not look: what `update` reads.
 UPDATE_PROPS = ("appUpdateAvailable", "osUpdateAvailable", "updateVersion", "updateNoInternet")
+# Every request a check and an install send: a desk missing one cannot be updated from here.
+INSTALL_PROPS = ("updateCheckRequested", "downloadInitiateRequested", "updateInitiateRequested",
+                 "updateRebootRequested", "updateResetAfterFWURequested")
 # Requests written False before an update starts, so each True is a change the engine acts on.
 REQUESTS = ("downloadInitiateRequested", "downloadCancelRequested", "updateInitiateRequested")
 # The identity a desk takes while it is being flashed over USB. It answers nothing.
@@ -92,14 +95,22 @@ def update(blob: bytes) -> dict:
             "no_internet": bool(state.get("updateNoInternet"))}
 
 
+def installable(state: dict) -> bool:
+    """Whether the desk in `state` (from `read`) carries every request a check and an install
+    send. Firmware that predates one cannot be updated from here."""
+    return all(p in state for p in INSTALL_PROPS)
+
+
 def untested(blob: bytes) -> dict | None:
-    """{"version", "tested"} when the desk's firmware is older than any this app has run on with
-    that desk (`DeviceModel.oldest_tested_firmware`), else None, as it is for an unread version."""
+    """{"version", "tested", "installable"} when the desk's firmware is older than any this app has
+    run on with that desk (`DeviceModel.oldest_tested_firmware`), else None, as it is for an unread
+    version. `installable` says whether the update can come from here or needs the touchscreen."""
     fw = version(blob)
     dev = devices.get_active_device()
     if not dev.predates_tested_firmware(fw):
         return None
-    return {"version": fw, "tested": dev.oldest_tested_firmware}
+    return {"version": fw, "tested": dev.oldest_tested_firmware,
+            "installable": installable(read(blob))}
 
 
 def offered(state: dict) -> str:
@@ -111,10 +122,7 @@ def offered(state: dict) -> str:
 
 def refusal(state: dict, online: bool, recording: bool, in_call: bool) -> str:
     """Why an update cannot start now, or "" when it can. Checked before anything is written."""
-    missing = [p for p in ("downloadInitiateRequested", "updateInitiateRequested",
-                           "updateRebootRequested", "updateResetAfterFWURequested")
-               if p not in state]
-    if missing:
+    if not installable(state):
         return "This desk does not offer installing a firmware update from AccessCaster."
     if state.get("updateResetAfterFWURequested"):
         return ("The desk is set to erase itself on its next restart, so AccessCaster will not "

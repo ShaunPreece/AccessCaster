@@ -59,11 +59,17 @@ check_in("every fader level is listed",
 check_in("the bank says it is the one selected", "Currently selected SMART pad bank: 2.",
          "\n".join(lines))
 lines = device_section.overview_lines(overview(
-    firmware_untested={"version": "1.6.8", "tested": "1.7.3"}, levels_ok=False,
+    firmware_untested={"version": "1.6.8", "tested": "1.7.3", "installable": True},
+    levels_ok=False,
     levels_reason="The desk's firmware is 1.6.8, so the fader levels cannot be read."))
-check("old firmware is said straight after the desk's name", lines[1],
+check("old firmware is said straight after the desk's name, with where to update it", lines[1],
       "The desk's firmware is 1.6.8 and this app is tested on 1.7.3 and later, so some settings "
-      "may not read or take until it is updated.")
+      "may not read or take until it is updated. To update it, press Check for a firmware update "
+      "on the Device page, under Hardware. The desk needs wifi or a network cable.")
+check_in("a desk that cannot be updated from here is sent to its screen",
+         "update it on the desk's screen",
+         device_section.overview_lines(overview(firmware_untested={
+             "version": "1.2.1", "tested": "1.7.3", "installable": False}))[1])
 check_in("unreadable fader levels give the reason they were refused",
          "The desk's firmware is 1.6.8, so the fader levels cannot be read.", "\n".join(lines))
 check("a failed read is its message", device_section.overview_lines(
@@ -109,9 +115,14 @@ check("a firmware update is named after the version",
       "1.7.6. Version 1.7.7 is available.")
 check("firmware older than tested says so, before the update",
       device_section.firmware_line("1.2.1", {"available": True, "version": "1.7.7"},
-                                   {"version": "1.2.1", "tested": "1.7.3"}),
+                                   {"version": "1.2.1", "tested": "1.7.3",
+                                    "installable": True}),
       "1.2.1. This app is tested on 1.7.3 and later, so some settings may not read or take. "
       "Version 1.7.7 is available.")
+check_in("firmware that cannot be updated from here says to use the desk's screen",
+         "update it on the desk's screen",
+         device_section.firmware_line("1.2.1", None, {"version": "1.2.1", "tested": "1.7.3",
+                                                      "installable": False}))
 check("a current firmware is just its version", device_section.firmware_line("1.7.7", None),
       "1.7.7")
 check_in("firmware older than tested is an alert",
