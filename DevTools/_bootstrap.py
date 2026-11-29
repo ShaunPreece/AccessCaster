@@ -117,9 +117,11 @@ def docs_path(*parts: str) -> str:
 
 
 # THE NOTES LIVE OUTSIDE THIS REPO, in a private sibling one, so this repo can be public without
-# publishing them: `Claude Projects\_Notes\<project folder name>\`. Same folder name as the project,
-# which is how a script finds them without anything being configured.
-NOTES = os.path.join(os.path.dirname(REPO), "_Notes", os.path.basename(REPO))
+# publishing them: `_Notes/Access Caster/` beside the clone. The notes folder's name is fixed here
+# rather than taken from the clone's folder, because clones are named differently per machine
+# ("AccessCaster" on the Mac), and a name that only matches by coincidence misses the notes.
+NOTES_FOLDER = "Access Caster"
+NOTES = os.path.join(os.path.dirname(REPO), "_Notes", NOTES_FOLDER)
 
 
 def notes_path(*parts: str) -> str:
