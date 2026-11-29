@@ -51,10 +51,20 @@ def _sentence(text):
     return clean[:1].upper() + clean[1:] + "."
 
 
+def _how_to_update(old):
+    """Where the update for `desk_firmware.untested`'s firmware comes from, as a sentence."""
+    if old.get("installable"):
+        return ("To update it, press Check for a firmware update on the Device page, under "
+                "Hardware. The desk needs wifi or a network cable.")
+    return "This desk cannot be updated from AccessCaster, so update it on the desk's screen."
+
+
 def _untested_firmware(old):
-    """`desk_firmware.untested` in words, shared by Current state and the status bar."""
-    return (f"the desk's firmware is {old['version']} and this app is tested on {old['tested']} "
-            "and later, so some settings may not read or take until it is updated")
+    """`desk_firmware.untested` in words, with where its update comes from, shared by Current
+    state and the status bar."""
+    return (f"The desk's firmware is {old['version']} and this app is tested on {old['tested']} "
+            f"and later, so some settings may not read or take until it is updated. "
+            f"{_how_to_update(old)}")
 
 
 def network_line(n):
@@ -103,7 +113,7 @@ def overview_lines(d):
     lines = [f"{d.get('device_name') or 'The desk'} connected."]
     # Old firmware next to the desk's name: it explains any line below that could not be read.
     if d.get("firmware_untested"):
-        lines.append(_sentence(_untested_firmware(d["firmware_untested"])))
+        lines.append(_untested_firmware(d["firmware_untested"]))
     # A latched pad first: a voice effect makes no noise of its own, so the only symptom is
     # sounding wrong.
     for pad in d.get("pads_engaged") or []:
@@ -209,6 +219,8 @@ def firmware_line(version, update, untested=None):
     if untested:
         notes.append(f"This app is tested on {untested['tested']} and later, so some settings may "
                      f"not read or take.")
+        if not untested.get("installable"):
+            notes.append(_how_to_update(untested))
     if update.get("available"):
         notes.append((f"Version {update['version']}" if update.get("version") else "An update")
                      + " is available.")

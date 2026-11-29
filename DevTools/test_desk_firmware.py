@@ -227,7 +227,11 @@ def untested(version):
 
 
 check("a desk older than the oldest tested is named, with the floor", untested("1.2.1"),
-      {"version": "1.2.1", "tested": "1.7.3"})
+      {"version": "1.2.1", "tested": "1.7.3", "installable": False})
+with _testkit.as_device(devices.DUO), patched((fw, {"version": lambda _blob: "1.2.1",
+                                                     "read": lambda _blob: base()})):
+    check("an old desk that carries every update request can be updated from here",
+          fw.untested(b"")["installable"], True)
 check("versions compare by number, not as text", untested("1.10.0"), None)
 check("the oldest tested itself is fine", untested("1.7.3"), None)
 check("an unread version says nothing", untested(None), None)
