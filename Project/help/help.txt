@@ -186,7 +186,7 @@ Save the output mixes under a name and put them back in one press. Each preset's
 Puts every output back to normal. If muting a channel no longer silences it in your headphones, a headphone output has been left on Custom, and this is the fix. It wipes your custom mixes, so save a preset first.
 
 * Fader assignment
-Choose the channel on each fader, physical or virtual, mic faders included. Picking a channel that is already on another fader swaps the two, and each channel's processing moves with it. Stereo linked inputs joins a pair of mics into one stereo channel on one fader; unlinking puts the second mic back.
+Choose the channel on each fader, physical or virtual, mic faders included. Picking a channel that is already on another fader swaps the two, and each channel's processing moves with it. Stereo linked inputs joins a pair of mics into one stereo channel on one fader, panned hard left and right. The pair then has its own page under Channels and Processing in place of the two mics, starting with the first mic's processing and mic settings. Unlinking puts the second mic back, and each mic keeps its own settings.
 
 * Levels
 The levels with no physical fader: the virtual faders, with their mute and solo, and the monitor speakers. On the desk itself, the virtual faders are turned with the encoder, the dial on the desk. If the encoder stops changing them, a channel button has taken it over; press that button again to give it back.

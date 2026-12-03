@@ -34,11 +34,22 @@ the change.
 """
 from __future__ import annotations
 
-__version__ = "3.3.1"
+__version__ = "3.4.0"
 
 # (version, [(heading, body), ...]). Each entry is a heading and one paragraph in the release
 # notes, in order.
 HISTORY = [
+    ("3.4.0", [
+        ("Linked stereo pairs have their own channel",
+         "When you link two mics into a stereo pair on the Faders page, the pair now has its own "
+         "page under Channels and Processing in place of the two mics, with its gain, phantom "
+         "power, mic type, processing, effects and left and right pan. Before, a linked pair had no "
+         "page, and changing the two mics did nothing while they were linked. A pair linked for "
+         "the first time starts with the first mic's processing and mic settings, so linking no "
+         "longer changes how it sounds. Auto gain and the level check are not offered on a pair. "
+         "Thanks to Jose, who reported it."),
+    ]),
+
     ("3.3.1", [
         ("Up and Down arrows on sliders in JAWS",
          "In JAWS, Up and Down arrow on a slider said the value from before the key, so each press "
