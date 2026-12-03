@@ -1,8 +1,9 @@
 """macOS's `midi_out`, on CoreMIDI.
 
-A port is a CoreMIDI destination, found by its endpoint name ("MIDI function") or, failing that,
-by a display name that contains it, which CoreMIDI builds from the device's name and the
-endpoint's. A handle is an output port of this app's one MIDI client, with the destination it
+A port is a CoreMIDI destination, found by its endpoint name or, failing that, by a display name
+that contains it, which CoreMIDI builds from the device's name and the endpoint's. The desk's port
+carries no name of its own here, so CoreMIDI names it after the device ("RODECaster Pro II"), not
+"MIDI function" as Windows does. A handle is an output port of this app's one MIDI client, with the destination it
 sends to. The client lives as long as the process.
 
 A MIDIPacketList is packed to 4 bytes, so a packet's 64-bit timestamp starts 4 bytes in, straight
@@ -36,6 +37,8 @@ _MIDI.MIDIPortDispose.restype = ctypes.c_int32
 
 _NAME = ctypes.c_void_p.in_dll(_MIDI, "kMIDIPropertyName")
 _DISPLAY_NAME = ctypes.c_void_p.in_dll(_MIDI, "kMIDIPropertyDisplayName")
+
+DESK_PORT = "RODECaster"
 
 _client = ctypes.c_uint32(0)
 _client_lock = threading.Lock()

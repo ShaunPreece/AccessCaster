@@ -3,8 +3,7 @@
 WHY THIS EXISTS. A SMART pad cannot be played over the HID control interface: writing `padActive`
 engages voice-FX and mixer pads but a SOUND pad sets the flag and plays nothing, and
 `padButtonPressed` is stored and ignored (both settled negatives, RODECASTER_PROTOCOL 8.1). The desk
-DOES play a pad when the same request arrives on its MIDI endpoint, named "MIDI function". That is
-what lets a keyboard shortcut play any pad on the desk.
+DOES play a pad when the same request arrives on its USB MIDI port. That is what lets a keyboard shortcut play any pad on the desk.
 
 THE ADDRESSING RULE, and it is the opposite way round from what you would guess: the CC NUMBER is
 the FUNCTION and the MIDI CHANNEL is WHICH pad. Play-a-pad is CC 35, so pad 1 is status 0xB0 and
@@ -24,6 +23,7 @@ ordinary HID write: `soundpad.select_bank`. Do not go looking for the CC 0 / CC 
 RODE's spec; it is marked "verify" and it is not needed.
 
 The platform supplies the ports, with no package and no driver:
+  - `DESK_PORT`: the desk's port as that system names it, for `find` and `open_port`.
   - `ports()`: every MIDI output's name.
   - `find(name)`: the id of the output named `name`, or None.
   - `open_port(name)`: a handle on it. Raises RuntimeError saying what to do when it cannot.
@@ -40,13 +40,13 @@ import time
 import write_guard
 
 if sys.platform == "win32":
-    from win.midi_out import close_port, find, open_port, ports, send
+    from win.midi_out import DESK_PORT, close_port, find, open_port, ports, send
 elif sys.platform == "darwin":
-    from mac.midi_out import close_port, find, open_port, ports, send
+    from mac.midi_out import DESK_PORT, close_port, find, open_port, ports, send
 else:
     raise ImportError(f"No MIDI output for {sys.platform}: the Windows one is win/midi_out.py")
 
-PORT_NAME = "MIDI function"
+PORT_NAME = DESK_PORT
 CC_PLAY_PAD = 35
 
 

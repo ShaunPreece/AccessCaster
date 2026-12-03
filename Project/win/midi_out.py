@@ -6,6 +6,9 @@ from ctypes import wintypes
 
 _winmm = ctypes.WinDLL("winmm")
 
+# Windows names the desk's port after its USB MIDI interface.
+DESK_PORT = "MIDI function"
+
 
 class _MIDIOUTCAPS(ctypes.Structure):
     _fields_ = [("wMid", wintypes.WORD), ("wPid", wintypes.WORD),
