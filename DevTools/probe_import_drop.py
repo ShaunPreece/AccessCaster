@@ -77,7 +77,7 @@ def _mic_gains() -> list:
     out = []
     for c in got.get("channels") or []:
         if c.get("kind") == "mic" and isinstance(c.get("level_db"), int):
-            n = int(c["name"].replace("Mic", ""))
+            n = c["name"]
             out.append((f"gain {c['name']}",
                         lambda name=c["name"]: _one_channel(name, "level_db"),
                         lambda v, n=n: channel_actions.action_set_gain(n, v)))

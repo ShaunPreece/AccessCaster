@@ -200,6 +200,25 @@ check("every processing control is worded by the one function",
              if p not in desk_labels.PROCESSING_UNITS and p not in desk_labels.PAN_PROPS),
       ["channelDepth", "channelPunch", "channelSparkle", "noiseGateRange"])
 
+# ---- a linked pair -----------------------------------------------------------------------------
+# Its own page with a mic's settings and a stereo pan, but no auto gain or level check: both hear
+# one channel by isolating its row of the mix grid, and a pair has no row in the grid model.
+pair = dict(record("Mic3+Mic4", "mic"), label="Mic 3 + 4", stereo=True,
+            params={"channelPanL": 0.0, "channelPanR": 1.0})
+section._desk_event("read", {"ok": True, "channels": [record(mics[0], "mic"), pair]})
+by_key = {p.key: p for p in section.pages}
+check("the pair gets a page of its own", [p.title for p in section.pages], [mics[0], "Mic 3 + 4"])
+page = frame.show(by_key["Mic3+Mic4"])
+page.select_tab("settings")
+labels = [w.GetLabel() for w in page.tabs[0].GetChildren() if isinstance(w, wx.Button)]
+check("no auto gain and no level check on it",
+      [w for w in labels if w in ("Set gain automatically", channels_section.LevelCheck.START)], [])
+check_true("but a mic's input settings", page.tabs[0].mic_type is not None)
+for tab in page.tabs:
+    tab.build()
+stereo_pans = [c for t in page.tabs for c in t.controls if type(c).__name__ == "StereoPan"]
+check("and a stereo pan, left and right", len(stereo_pans), 1)
+
 frame.window.Destroy()
 _a11y.check_windows("Channels")
 sys.exit(_testkit.finish())

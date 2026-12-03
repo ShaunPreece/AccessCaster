@@ -658,14 +658,45 @@ class DeviceModel:
 
     @property
     def every_ui_channel(self) -> tuple:
-        """Every channel this desk can ever carry, whatever mode it is in, WITHOUT any relabel.
+        """Every channel this desk can ever carry, whatever mode it is in and whether or not a pair
+        is linked, WITHOUT any relabel.
 
         FOR RESOLVING, NOT FOR DISPLAY, and that distinction is what `channel_for_input_key`
         needs: an address that resolves to Game is Game whatever mode we happen to think we are
         in, so a push must never fail to name a channel because a cached flag says otherwise. Take
         the LABEL from `ui_channels_for` instead: displaying the label of the wide set makes the
         Standard-mode announcer say "USB 1 (System)"."""
-        return tuple(self.ui_channels) + tuple(self.expanded_ui_channels)
+        return tuple(self.ui_channels) + tuple(self.expanded_ui_channels) + self.pair_channels
+
+    @property
+    def pair_channels(self) -> tuple:
+        """A channel entry per stereo pair this desk can link, shaped like a `ui_channels` entry.
+
+        A LINKED PAIR IS A CHANNEL OF ITS OWN: a stereo mic channel with its own source code, so
+        its own INPUTSOURCE node and, while linked, the strip of the fader it sits on. The desk
+        plays the pair through that node: its gain is heard and the two mics' own gains are not
+        (RODECASTER_PROTOCOL 6.5). `pair` holds the two mic codes it joins."""
+        mics = {c["source_code"]: c for c in self.ui_channels if c.get("kind") == "mic"}
+        return tuple({"name": f"{mics[lo]['name']}+{mics[up]['name']}", "label": label,
+                      "kind": "mic", "source_code": code, "stereo": True, "pair": (lo, up)}
+                     for code, lo, up, label in self.fader.stereo_pairs
+                     if lo in mics and up in mics)
+
+    def shown_channels(self, expanded: bool, vec) -> tuple:
+        """The Channels page's list for the fader layout `vec`: `ui_channels_for`, with each pair
+        that `vec` holds in place of the two mics it joins, where the lower mic was. While linked,
+        neither mic's own input or strip reaches the audio, so showing them would offer controls
+        that do nothing."""
+        linked = [p for p in self.pair_channels if p["source_code"] in (vec or ())]
+        out, placed = [], set()
+        for c in self.ui_channels_for(expanded):
+            pair = next((p for p in linked if c["source_code"] in p["pair"]), None)
+            if pair is None:
+                out.append(c)
+            elif pair["name"] not in placed:
+                placed.add(pair["name"])
+                out.append(pair)
+        return tuple(out)
 
     def ui_channels_for(self, expanded: bool) -> tuple:
         """The channel list to SHOW, given whether the desk is in Expanded.

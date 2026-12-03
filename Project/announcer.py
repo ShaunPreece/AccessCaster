@@ -582,8 +582,8 @@ def _selected_phrase(strip_idx: int) -> str:
     # Match on the SOURCE CODE only, never on the strip index. They are different numbers the moment
     # the faders are reassigned, so an index match announces "gain" for a line channel as soon as a
     # line source sits on a strip whose index belongs to a mic.
-    entry = next((c for c in (dev.ui_channels or ()) if code is not None
-                  and c.get("source_code") == code), None)
+    entry = next((c for c in tuple(dev.ui_channels or ()) + dev.pair_channels
+                  if code is not None and c.get("source_code") == code), None)
     if entry and entry.get("kind") == "mic":
         return f"{who} selected. Encoder sets its gain"
     if entry and entry.get("kind") == "line":
@@ -788,25 +788,19 @@ def is_self_echo(key) -> bool:
     return at is not None and (time.monotonic() - at) < _SELF_ECHO_S
 
 
-def mark_self_gain(key, is_mic: bool) -> None:
-    """Mark a gain/level write of ours under the SAME label the push side builds for it.
+def mark_self_gain(channel: str) -> None:
+    """Mark a gain/level write of ours to channel `channel` (a name) under the SAME label the push
+    side builds for it.
 
-    The two sides name a gain differently - the writer has a mic number or a channel name, the push
-    has an ADDRESS - so we resolve ours to that same address and let change_words.gain_name do the
-    naming, rather than keeping two naming schemes in step. `key` is the mic number (mic strips) or the
-    channel name (line strips)."""
+    The two sides name a gain differently - the writer has a channel name, the push has an ADDRESS -
+    so we resolve ours to that same address and let change_words.gain_name do the naming, rather
+    than keeping two naming schemes in step."""
     try:
         dev = devices.get_active_device()
-        if is_mic:
-            def matches(c):
-                return c.get("kind") == "mic" and channels.mic_channel_number(c) == key
-        else:
-            def matches(c):
-                return c.get("kind") == "line" and c["name"] == key
-        entry = next((c for c in (dev.ui_channels or ()) if matches(c)), None)
-        if entry is None:
+        entry = channels.ui_channel(channel)
+        if entry is None or entry.get("kind") not in ("mic", "line"):
             return
-        who = change_words.gain_name(dev.input_key(entry), is_mic)
+        who = change_words.gain_name(dev.input_key(entry), entry["kind"] == "mic")
         if who:
             mark_self_write(("gain", who))
     except Exception as exc:    # unmarked, the desk's echo is spoken once more; never fail a write

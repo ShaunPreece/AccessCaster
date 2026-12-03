@@ -969,7 +969,7 @@ with patched((rcp_transfer, {"send_record": sent}), (announcer, {"live_state": N
     check("a mute pressed ON THE DESK still speaks", SPOKEN, ["Mic 2 unmuted"])
 
     # A GAIN, keyed by the label the push side builds (Mic 1's channel-address selector is 0x6E).
-    announcer.mark_self_gain(1, True)
+    announcer.mark_self_gain("Mic1")
     SPOKEN.clear()
     announcer.handle_report(chan_gain_packet(b"inputMicrophoneGain", 0x6E, 44), st)
     check("a gain set from the app is not spoken back", SPOKEN, [])

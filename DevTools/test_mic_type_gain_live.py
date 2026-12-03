@@ -50,14 +50,14 @@ def main() -> int:
         print("\n-- does a type change move the gain? --")
         table = {}
         for tv in sorted(channels.MIC_TYPE):
-            channels.set_mic_gain(ch, PROBE_GAIN)
+            channels.set_mic_gain(f"Mic{ch}", PROBE_GAIN)
             time.sleep(SETTLE)
             got = read_input(slot)["inputMicrophoneGain"]
             if got != PROBE_GAIN:
                 print(f"  ! gain write did not land ({got}), skipping type {tv}")
                 fail += 1
                 continue
-            channels.set_mic_type(ch, tv)
+            channels.set_mic_type(f"Mic{ch}", tv)
             time.sleep(SETTLE)
             after = read_input(slot)
             gain = after["inputMicrophoneGain"]
@@ -79,9 +79,9 @@ def main() -> int:
         # And the other way round, because the fix depends on it: with the type already set, does
         # writing the gain stick?
         print("\n-- and with the type set first, does the gain stick? --")
-        channels.set_mic_type(ch, base_type)
+        channels.set_mic_type(f"Mic{ch}", base_type)
         time.sleep(SETTLE)
-        channels.set_mic_gain(ch, PROBE_GAIN)
+        channels.set_mic_gain(f"Mic{ch}", PROBE_GAIN)
         time.sleep(SETTLE)
         got = read_input(slot)["inputMicrophoneGain"]
         print(f"  type {base_type} then gain {PROBE_GAIN} -> {got} "

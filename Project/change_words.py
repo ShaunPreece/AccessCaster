@@ -118,7 +118,7 @@ def gain_name(key, is_mic: bool):
     if is_mic:
         if entry.get("kind") != "mic":
             return None
-        return f"Mic {channels.mic_channel_number(entry)} gain"
+        return f"{entry.get('label') or entry.get('name')} gain"
     if entry.get("kind") != "line":
         return None
     # RESOLVED from the wide set above, NAMED from the current mode: the entry that an address

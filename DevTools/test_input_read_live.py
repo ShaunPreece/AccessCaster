@@ -52,7 +52,7 @@ try:
         if want == original[mic["name"]]:
             want = want + 1
         print(f"\nwriting {mic['label']} = {want} dB")
-        c.set_mic_gain(c.mic_channel_number(mic), want)
+        c.set_mic_gain(mic["name"], want)
         time.sleep(SETTLE_S)
         now = gains(dev, mics)
         check(f"{mic['label']} reads back its own new value", now[mic["name"]], want)
@@ -61,12 +61,12 @@ try:
                 continue
             check(f"  {other['label']} did NOT move",
                   now[other["name"]], original[other["name"]])
-        c.set_mic_gain(c.mic_channel_number(mic), original[mic["name"]])
+        c.set_mic_gain(mic["name"], original[mic["name"]])
         time.sleep(SETTLE_S)
 finally:
     # Restore unconditionally, even if an assertion above blew up.
     for mic in mics:
-        c.set_mic_gain(c.mic_channel_number(mic), original[mic["name"]])
+        c.set_mic_gain(mic["name"], original[mic["name"]])
     time.sleep(SETTLE_S)
 
 print()

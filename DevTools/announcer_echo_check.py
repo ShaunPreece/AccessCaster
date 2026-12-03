@@ -54,7 +54,7 @@ service()
 
 FADER = 8          # 0-based fader index: the USB 2 virtual fader (no physical fader to fight)
 MUTE_CHAN = "Mic3"  # nothing is plugged into Mic 3, and the standing rule keeps Mic 1 unwritten
-GAIN_CHAN = 3       # same reason: Mic 1 carries a live microphone and is never written by a test
+GAIN_CHAN = "Mic3"       # same reason: Mic 1 carries a live microphone and is never written by a test
 
 SAID: list[tuple[float, str]] = []
 _t0 = time.monotonic()

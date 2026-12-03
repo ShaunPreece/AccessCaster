@@ -119,10 +119,10 @@ def drive(dev) -> tuple:
         t.set_transfer_mode(True); expect(t.SYSTEM, "transferModeType")
         t.remount_pad_storage(); expect(t.SYSTEM, "remountPadStorage")
 
-        for ch in dev.ui_channels:
+        for ch in tuple(dev.ui_channels) + dev.pair_channels:
             if ch.get("kind") != "mic":
                 continue
-            n, key = channels.mic_channel_number(ch), dev.input_key(ch)
+            n, key = ch["name"], dev.input_key(ch)
             channels.set_mic_gain(n, 40); expect(key, "inputMicrophoneGain")
             channels.set_phantom(n, False); expect(key, "inputPower")
             channels.set_polarity(n, False); expect(key, "inputPhaseFlip")

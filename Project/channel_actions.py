@@ -30,38 +30,53 @@ from desk_labels import (
 _PROCESSING_CONTROL_BY_PROP = {c["prop"]: c for g in PROCESSING_CONTROLS for c in g["controls"]}
 
 
-def action_set_gain(channel: int, db: int) -> dict:
-    if channel not in channels.MIC_CHANNELS:
-        return {"ok": False, "message": f"Mic channel {channel} is not valid."}
+def _not_a_mic(channel) -> dict | None:
+    """The refusal for a name that is not a mic channel on this desk, or None."""
+    if channels.is_mic_channel(channel):
+        return None
+    return {"ok": False, "message": f"{channel} is not a mic channel on this desk."}
+
+
+def _label(channel: str) -> str:
+    return (channels.ui_channel(channel) or {}).get("label", channel)
+
+
+def action_set_gain(channel: str, db: int) -> dict:
+    refusal = _not_a_mic(channel)
+    if refusal:
+        return refusal
     if db < channels.GAIN_MIN_DB or db > channels.GAIN_MAX_DB:
         return {"ok": False, "message": f"Gain must be between {channels.GAIN_MIN_DB} and "
                                         f"{channels.GAIN_MAX_DB} dB."}
     with desk_access.hid_lock:
         channels.set_mic_gain(channel, db)
-    announcer.mark_self_gain(channel, True)     # the desk echoes this; the UI already reports it
-    return {"ok": True, "message": f"Mic {channel} gain set to {db} dB."}
+    announcer.mark_self_gain(channel)           # the desk echoes this; the UI already reports it
+    return {"ok": True, "message": f"{_label(channel)} gain set to {db} dB."}
 
 
-def action_set_phantom(channel: int, on: bool) -> dict:
-    if channel not in channels.MIC_CHANNELS:
-        return {"ok": False, "message": f"Mic channel {channel} is not valid."}
+def action_set_phantom(channel: str, on: bool) -> dict:
+    refusal = _not_a_mic(channel)
+    if refusal:
+        return refusal
     with desk_access.hid_lock:
         channels.set_phantom(channel, on)
     return {"ok": True,
-            "message": f"Mic {channel} 48V phantom power turned {'on' if on else 'off'}."}
+            "message": f"{_label(channel)} 48V phantom power turned {'on' if on else 'off'}."}
 
 
-def action_set_polarity(channel: int, on: bool) -> dict:
-    if channel not in channels.MIC_CHANNELS:
-        return {"ok": False, "message": f"Mic channel {channel} is not valid."}
+def action_set_polarity(channel: str, on: bool) -> dict:
+    refusal = _not_a_mic(channel)
+    if refusal:
+        return refusal
     with desk_access.hid_lock:
         channels.set_polarity(channel, on)
     return {"ok": True,
-            "message": f"Mic {channel} polarity {'inverted' if on else 'normal'}."}
+            "message": f"{_label(channel)} polarity {'inverted' if on else 'normal'}."}
 
 
-def _mic_processing_snapshot(channel: int) -> dict:
-    """{param/module name: value} for one mic's strip, off one dump, as the Channels page shows it.
+def _mic_processing_snapshot(channel: str) -> dict:
+    """{param/module name: value} for one mic channel's strip, off one dump, as the Channels page
+    shows it.
 
     Deliberately the SAME reader the page uses (channels.read_channels), so a before/after diff here
     can never disagree with what the user is looking at."""
@@ -70,9 +85,7 @@ def _mic_processing_snapshot(channel: int) -> dict:
     except Exception as exc:
         diagnostics.event("device.read_failed", "processing snapshot", error=str(exc))
         return {}
-    entry = next((c for c in channels.active_ui_channels()
-                  if c.get("kind") == "mic" and channels.mic_channel_number(c) == channel), None)
-    rec = next((r for r in recs if entry and r.get("name") == entry.get("name")), None)
+    rec = next((r for r in recs if r.get("name") == channel), None)
     if rec is None:
         return {}
     out = dict(rec.get("params") or {})
@@ -80,7 +93,7 @@ def _mic_processing_snapshot(channel: int) -> dict:
     return out
 
 
-def action_set_mic_type(channel: int, type_value: int) -> dict:
+def action_set_mic_type(channel: str, type_value: int) -> dict:
     """Set a mic's voicing, AND SAY WHAT IT DID TO THE GAIN AND THE PROCESSING CHAIN.
 
     CHOOSING A VOICING SETS THAT VOICING'S OWN DEFAULT GAIN - the desk does it, not us (measured:
@@ -98,8 +111,9 @@ def action_set_mic_type(channel: int, type_value: int) -> dict:
     nothing, which leaves a screen-reader user with a panel full of stale numbers and no idea their
     compressor moved. So it is COUNTED and ANNOUNCED, exactly as the gain is, and the window re-reads
     the panel on success."""
-    if channel not in channels.MIC_CHANNELS:
-        return {"ok": False, "message": f"Mic channel {channel} is not valid."}
+    refusal = _not_a_mic(channel)
+    if refusal:
+        return refusal
     # ALL THREE READS INSIDE THE LOCK, like every other read that has to line up with a write of
     # ours: the readers do not take the HID lock themselves, the caller does. The first is adopted
     # by the desk model, which is where the gain before the change comes from.
@@ -110,7 +124,7 @@ def action_set_mic_type(channel: int, type_value: int) -> dict:
         gain, _proc = channels.mic_gain_and_processing(channel)
         proc_after = _mic_processing_snapshot(channel)
     name = channels.MIC_TYPE.get(type_value, f"type {type_value}")
-    msg = f"Mic {channel} input type set to {name}."
+    msg = f"{_label(channel)} input type set to {name}."
     if gain is not None and gain != was:
         msg += f" The desk moved the gain to {gain} dB for this microphone."
     moved = sorted(k for k, v in proc_after.items()
@@ -148,9 +162,7 @@ def channels_reply(blob: bytes, percent: bool) -> dict:
     # is against the preset's own normalised 0..1 values (see mic_presets.preset_now).
     for c in chans:
         if c.get("kind") == "mic":
-            ui = channels.ui_channel(c.get("name"))
-            if ui is not None:
-                c["preset_now"] = mic_presets.preset_now(channels.mic_channel_number(ui), c)
+            c["preset_now"] = mic_presets.preset_now(c["name"], c)
     if percent:
         for c in chans:
             c["params"] = {p: (round(v * 100) if v is not None else None)
@@ -173,13 +185,13 @@ def action_set_channel_level(name: str, db: int) -> dict:
     if ch is None:
         return {"ok": False, "message": f"Unknown channel: {name}."}
     if ch["kind"] == "mic":
-        return action_set_gain(channels.mic_channel_number(ch), db)
+        return action_set_gain(name, db)
     if db < channels.LEVEL_MIN_DB or db > channels.LEVEL_MAX_DB:
         return {"ok": False, "message": f"Level must be between {channels.LEVEL_MIN_DB} and "
                                         f"{channels.LEVEL_MAX_DB} dB."}
     with desk_access.hid_lock:
         channels.set_channel_level(name, db)
-    announcer.mark_self_gain(name, False)       # line strips push inputDigitalGain back at us
+    announcer.mark_self_gain(name)              # line strips push inputDigitalGain back at us
     return {"ok": True, "message": f"{ch['label']} level set to {db} dB."}
 
 
@@ -243,7 +255,7 @@ def action_set_channel_effect(name: str, effect: str, on: bool) -> dict:
         return {"ok": False, "message": "Echo and reverb are available on mic channels only."}
     try:
         with desk_access.hid_lock:
-            channels.set_channel_effect(channels.mic_channel_number(ch), effect, on)
+            channels.set_channel_effect(name, effect, on)
     except ValueError as exc:
         return {"ok": False, "message": str(exc)}
     return {"ok": True, "message": f"{ch['label']} {effect} turned {'on' if on else 'off'}."}
@@ -258,7 +270,7 @@ def action_set_channel_effect_param(name: str, param: str, value01: float) -> di
     try:
         v = max(0.0, min(1.0, float(value01)))
         with desk_access.hid_lock:
-            channels.set_channel_effect_param(channels.mic_channel_number(ch), param, v)
+            channels.set_channel_effect_param(name, param, v)
     except (ValueError, TypeError) as exc:
         return {"ok": False, "message": str(exc)}
     return {"ok": True, "message": f"{ch['label']} {param} set to {round(v * 100)} percent."}

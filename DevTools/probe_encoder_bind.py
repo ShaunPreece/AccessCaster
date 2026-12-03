@@ -55,7 +55,8 @@ def read():
 def mic_gains(blob) -> dict:
     """{mic channel: gain in dB} read at the address `channels.set_mic_gain` writes to."""
     try:
-        return {ch: channels.mic_gain(blob, ch) for ch in channels.MIC_CHANNELS}
+        return {ch: channels.mic_gain(blob, ch) for ch in [c["name"] for c in channels.active_ui_channels()
+                                                      if c["kind"] == "mic"]}
     except RuntimeError:        # this desk's mic writes are not enabled
         return {}
 

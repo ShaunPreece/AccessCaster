@@ -75,23 +75,11 @@ def _set(**changes) -> None:
             _job.update(changes)
 
 
-def _mic_number(name: str):
-    """The 1-based mic number for a UI channel key ("Mic2" -> 2), or None if it is not a mic.
-    Only microphone channels have a preamp gain to set."""
-    if not str(name).startswith("Mic"):
-        return None
-    try:
-        n = int(str(name)[3:])
-    except ValueError:
-        return None
-    return n if n in channels.MIC_CHANNELS else None
-
-
 def _label(name: str) -> str:
     return (channels.ui_channel_map().get(name) or {}).get("label", name)
 
 
-def _run(name: str, mic: int, seconds: float) -> None:
+def _run(name: str, seconds: float) -> None:
     """The whole job: prepare, listen in silence, decide, apply, restore, report."""
     restore_processing = False
     iso = None
@@ -99,7 +87,7 @@ def _run(name: str, mic: int, seconds: float) -> None:
     try:
         _set(phase="preparing", message="Getting ready. Do not talk yet.")
         with desk_access.hid_lock:
-            gain_before, proc_on = channels.mic_gain_and_processing(mic)
+            gain_before, proc_on = channels.mic_gain_and_processing(name)
         if gain_before is None:
             _set(phase="failed", done=True,
                  message="Could not read that microphone's gain from the desk.")
@@ -110,7 +98,7 @@ def _run(name: str, mic: int, seconds: float) -> None:
         # limiter, so with processing on we would be measuring the safety net and not the gain.
         if proc_on:
             with desk_access.hid_lock:
-                channels.set_processing_enabled(mic, False)
+                channels.set_processing_enabled(name, False)
             restore_processing = True
 
         endpoint = autogain.chat_endpoint()
@@ -123,7 +111,8 @@ def _run(name: str, mic: int, seconds: float) -> None:
         check = None
         # The lock is taken first. `as` binds only once __enter__ succeeds, and a failed __enter__
         # restores for itself.
-        with desk_access.hid_lock, chat_isolation.ChatIsolation(mic - 1) as iso:
+        source = channels.ui_channel(name)["source_code"]
+        with desk_access.hid_lock, chat_isolation.ChatIsolation(source) as iso:
             result = _take("Talk at the tone.", "listening", seconds, endpoint["id"], iso)
             decision = autogain.verdict(result) if result is not None else None
             target = gain_before
@@ -131,7 +120,7 @@ def _run(name: str, mic: int, seconds: float) -> None:
                 wanted = int(round(gain_before + decision["delta_db"]))
                 target = max(channels.GAIN_MIN_DB, min(channels.GAIN_MAX_DB, wanted))
                 if target != gain_before:
-                    _write_gain(mic, target)
+                    _write_gain(name, target)
                 # CHECK ITS OWN WORK: set the gain from the results, then measure again.
                 # Without the second take the result is a PREDICTION rather than a measurement,
                 # and nothing tells the user whether it landed. The isolation is still open, so
@@ -141,7 +130,7 @@ def _run(name: str, mic: int, seconds: float) -> None:
             # the microphone, so a gain already set from the first take is put back.
             cancelled = _cancelled()
             if cancelled and target != gain_before:
-                _write_gain(mic, gain_before)
+                _write_gain(name, gain_before)
         if cancelled:
             _set(phase="failed", done=True, message=f"{win}Cancelled. The gain was not changed.")
             return
@@ -164,7 +153,7 @@ def _run(name: str, mic: int, seconds: float) -> None:
             with desk_access.hid_lock:
                 if not iso.restore():
                     _warn(chat_isolation.NOT_RESTORED)
-        if restore_processing and not _restore_processing(mic):
+        if restore_processing and not _restore_processing(name):
             _warn("WARNING: processing could not be switched back on for that "
                   "microphone. Switch it on yourself on this page, or that channel will "
                   "sound unprocessed.")
@@ -196,10 +185,10 @@ def _take(instruction: str, phase: str, seconds: float, endpoint_id: str, iso):
     return autogain.correct_for_level(result, iso.level)
 
 
-def _write_gain(mic: int, db: int) -> None:
-    """Set the mic's gain as auto gain's own change, so the announcer does not report it."""
-    channels.set_mic_gain(mic, db)
-    announcer.mark_self_gain(mic, True)
+def _write_gain(name: str, db: int) -> None:
+    """Set the mic channel's gain as auto gain's own change, so the announcer does not report it."""
+    channels.set_mic_gain(name, db)
+    announcer.mark_self_gain(name)
     time.sleep(0.4)
 
 
@@ -218,24 +207,25 @@ def _warn(warning: str) -> None:
     _set(phase="failed", done=True, message=((st.get("message") or "") + " " + warning).strip())
 
 
-def _restore_processing(mic: int) -> bool:
-    """Switch a mic's processing back on and CHECK it took. Returns True when it is really on.
+def _restore_processing(name: str) -> bool:
+    """Switch a mic channel's processing back on and CHECK it took. Returns True when it is really
+    on.
 
     Read back rather than assumed: the write is an ordinary property write and can fail while the
-    unit is busy. The read resolves the mic's STRIP off the live fader vector, as the run's own
+    unit is busy. The read resolves the channel's STRIP off the live fader vector, as the run's own
     read does, so a reordered layout checks the right strip.
     """
     for attempt in range(3):
         try:
             with desk_access.hid_lock:
-                channels.set_processing_enabled(mic, True)
+                channels.set_processing_enabled(name, True)
                 time.sleep(0.4)
-                _gain, on = channels.mic_gain_and_processing(mic)
+                _gain, on = channels.mic_gain_and_processing(name)
             if on:
                 return True
         except Exception as exc:
             diagnostics.event("autogain.restore_failed", "processing restore attempt",
-                              mic=mic, attempt=attempt, error=str(exc))
+                              mic=name, attempt=attempt, error=str(exc))
         time.sleep(0.5 * (attempt + 1))
     return False
 
@@ -278,9 +268,14 @@ def action_autogain_start(name: str, seconds: float = 0.0) -> dict:
                                                  f"here.")
     if gate is not None:
         return gate
-    mic = _mic_number(name)
-    if mic is None:
+    if not channels.is_mic_channel(name):
         return {"ok": False, "message": "Only microphone channels have a gain to set."}
+    # A pair's audio reaches the Chat mix through a row of its own, which the mix grid model does not
+    # carry, so the isolation the measurement depends on cannot be made for it.
+    if "pair" in channels.ui_channel(name):
+        return {"ok": False, "message": (f"Auto gain works on one microphone at a time, and "
+                                         f"{_label(name)} is a linked pair. Unlink it to set each "
+                                         f"microphone's gain, or set the pair's gain yourself.")}
     with _lock:
         if _job and not _job.get("done"):
             return {"ok": False, "message": "Auto gain is already running."}
@@ -288,7 +283,7 @@ def action_autogain_start(name: str, seconds: float = 0.0) -> dict:
                 "message": "Starting."}
     secs = float(seconds) if seconds and seconds > 0 else SECONDS
     secs = max(5.0, min(120.0, secs))
-    _thread = threading.Thread(target=_run, args=(name, mic, secs), daemon=True)
+    _thread = threading.Thread(target=_run, args=(name, secs), daemon=True)
     _thread.start()
     return {"ok": True, "message": "Auto gain started.", "seconds": secs}
 
@@ -314,13 +309,12 @@ def action_autogain_undo() -> dict:
     the Windows level is left at no change, because that is where it should be anyway."""
     st = state()
     name, before = st.get("channel"), st.get("gain_before")
-    mic = _mic_number(name) if name else None
-    if mic is None or before is None:
+    if not name or not channels.is_mic_channel(name) or before is None:
         return {"ok": False, "message": "There is no gain change to undo."}
     try:
         with desk_access.hid_lock:
-            channels.set_mic_gain(mic, int(before))
-        announcer.mark_self_gain(mic, True)
+            channels.set_mic_gain(name, int(before))
+        announcer.mark_self_gain(name)
     except Exception as exc:
         return {"ok": False, "message": f"Could not put the gain back: {exc}"}
     _set(gain_after=int(before))

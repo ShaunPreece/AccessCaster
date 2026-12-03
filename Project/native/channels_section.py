@@ -128,8 +128,7 @@ class ChannelPage(wx.Panel):
         self.frame = section.frame
         self.name = rec["name"]
         self.rec = rec
-        self.number = (channels.mic_channel_number(channels.ui_channel_map()[self.name])
-                       if rec["kind"] == "mic" else None)
+        self.is_pair = "pair" in (channels.ui_channel(self.name) or {})
         sizer, parent = page_body(self, grow=True)
         self.book = wx.Notebook(parent)
         sizer.Add(self.book, 1, wx.EXPAND | wx.ALL, gap(4))

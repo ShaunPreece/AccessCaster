@@ -70,56 +70,67 @@ print("THE UNIT'S OWN MARKER WINS WHEN IT HAS AN ANSWER")
 # A non-negative marker means a factory preset was applied and NOTHING has been written since - the
 # firmware blanks it otherwise. That beats any record of ours, and it is the only thing that knows
 # about a preset applied from the RODE app.
-check("marker 1 is Podcast Studio, unedited", mic_presets.preset_now(1, live(preset_index=1)),
+check("marker 1 is Podcast Studio, unedited", mic_presets.preset_now("Mic1", live(preset_index=1)),
       {"name": "Podcast Studio", "edited": False, "source": "device"})
-check("marker 0 is Neutral", mic_presets.preset_now(1, live(preset_index=0))["name"], "Neutral")
-check("marker 2 is Broadcast", mic_presets.preset_now(1, live(preset_index=2))["name"], "Broadcast")
+check("marker 0 is Neutral", mic_presets.preset_now("Mic1", live(preset_index=0))["name"], "Neutral")
+check("marker 2 is Broadcast", mic_presets.preset_now("Mic1", live(preset_index=2))["name"], "Broadcast")
 SETTINGS["applied_presets"] = {"device": "DESK-A", "channels": {"1": "Shaun voice"}}
-check("and it outranks our own record", mic_presets.preset_now(1, live(preset_index=1))["name"],
+check("and it outranks our own record", mic_presets.preset_now("Mic1", live(preset_index=1))["name"],
       "Podcast Studio")
 
 print("\nWITH NO MARKER, OUR RECORD ANSWERS - BUT ONLY AFTER THE VALUES AGREE")
 SETTINGS["applied_presets"] = {"device": "DESK-A", "channels": {"1": "Shaun voice"}}
-check("an untouched chain is the preset", mic_presets.preset_now(1, live()),
+check("an untouched chain is the preset", mic_presets.preset_now("Mic1", live()),
       {"name": "Shaun voice", "edited": False, "source": "record"})
 check("a moved PARAMETER makes it edited, not the preset",
-      mic_presets.preset_now(1, live(params={"eqMidGain": 0.60}))["edited"], True)
+      mic_presets.preset_now("Mic1", live(params={"eqMidGain": 0.60}))["edited"], True)
 check("a switched MODULE does too (a voicing is which parts are engaged, not just values)",
-      mic_presets.preset_now(1, live(modules={"eqOn": False}))["edited"], True)
+      mic_presets.preset_now("Mic1", live(modules={"eqOn": False}))["edited"], True)
 check("so does the processing MODE",
-      mic_presets.preset_now(1, live(advanced=False))["edited"], True)
+      mic_presets.preset_now("Mic1", live(advanced=False))["edited"], True)
 # Read-back is never bit-identical, so a hair of movement is the same preset, not an edit.
 check("a read-back wobble inside the tolerance is NOT an edit",
-      mic_presets.preset_now(1, live(params={"eqMidGain": 0.25 + (mic_presets._PRESET_MATCH_TOL / 2)}))
+      mic_presets.preset_now("Mic1", live(params={"eqMidGain": 0.25 + (mic_presets._PRESET_MATCH_TOL / 2)}))
       ["edited"], False)
 check("but a change just outside it is", mic_presets.preset_now(
-    1, live(params={"eqMidGain": 0.25 + (mic_presets._PRESET_MATCH_TOL * 2)}))["edited"], True)
+    "Mic1", live(params={"eqMidGain": 0.25 + (mic_presets._PRESET_MATCH_TOL * 2)}))["edited"], True)
 check("a value we could not read is treated as a mismatch, never as a match",
-      mic_presets.preset_now(1, live(params={"channelPunch": None}))["edited"], True)
+      mic_presets.preset_now("Mic1", live(params={"channelPunch": None}))["edited"], True)
 
 print("\nWHEN NOTHING CAN BE CLAIMED, NOTHING IS")
 SETTINGS["applied_presets"] = {"device": "DESK-A", "channels": {}}
-check("no marker and no record", mic_presets.preset_now(1, live()), None)
+check("no marker and no record", mic_presets.preset_now("Mic1", live()), None)
 SETTINGS["applied_presets"] = {"device": "DESK-A", "channels": {"1": "Deleted preset"}}
 check("a record naming a preset that no longer exists is named but not judged",
-      mic_presets.preset_now(1, live()), {"name": "Deleted preset", "edited": None, "source": "record"})
+      mic_presets.preset_now("Mic1", live()), {"name": "Deleted preset", "edited": None, "source": "record"})
 
 print("\nANOTHER DESK'S RECORD IS NEVER CLAIMED AS THIS ONE'S")
 SETTINGS["applied_presets"] = {"device": "DESK-B", "channels": {"1": "Shaun voice"}}
-check("a record written against another hardware id is ignored", mic_presets.preset_now(1, live()), None)
+check("a record written against another hardware id is ignored", mic_presets.preset_now("Mic1", live()), None)
 SETTINGS["applied_presets"] = {"device": "", "channels": {"1": "Shaun voice"}}
 check("an untagged record still answers (written before we tagged them)",
-      mic_presets.preset_now(1, live())["name"], "Shaun voice")
+      mic_presets.preset_now("Mic1", live())["name"], "Shaun voice")
 
 print("\nTHE RECORD IS PER CHANNEL, AND WRITING IT KEEPS THE OTHERS")
 SETTINGS.clear()
-mic_presets._note_applied_preset(1, "Podcast Studio")
-mic_presets._note_applied_preset(3, "Shaun voice")
+mic_presets._note_applied_preset("Mic1", "Podcast Studio")
+mic_presets._note_applied_preset("Mic3", "Shaun voice")
 check("both channels are remembered",
-      SETTINGS["applied_presets"]["channels"], {"1": "Podcast Studio", "3": "Shaun voice"})
+      SETTINGS["applied_presets"]["channels"], {"Mic1": "Podcast Studio", "Mic3": "Shaun voice"})
 check("tagged with the desk it was written on", SETTINGS["applied_presets"]["device"], "DESK-A")
-check("channel 1 answers for itself", mic_presets.preset_now(1, live())["name"], "Podcast Studio")
-check("channel 3 for itself", mic_presets.preset_now(3, live())["name"], "Shaun voice")
-check("and a channel with no record still claims nothing", mic_presets.preset_now(2, live()), None)
+check("channel 1 answers for itself", mic_presets.preset_now("Mic1", live())["name"], "Podcast Studio")
+check("channel 3 for itself", mic_presets.preset_now("Mic3", live())["name"], "Shaun voice")
+check("and a channel with no record still claims nothing", mic_presets.preset_now("Mic2", live()), None)
+
+print("\nA RECORD KEYED BY MIC NUMBER IS READ AS THAT MIC'S, AND A PAIR HAS ITS OWN")
+SETTINGS["applied_presets"] = {"device": "DESK-A", "channels": {"2": "Shaun voice"}}
+check("a record written as mic 2 answers for Mic2", mic_presets.preset_now("Mic2", live())["name"],
+      "Shaun voice")
+mic_presets._note_applied_preset("Mic3+Mic4", "Podcast Studio")
+check("noting another channel rewrites the old key by name and keeps it",
+      SETTINGS["applied_presets"]["channels"], {"Mic2": "Shaun voice", "Mic3+Mic4": "Podcast Studio"})
+check("the pair answers for itself", mic_presets.preset_now("Mic3+Mic4", live())["name"],
+      "Podcast Studio")
+check("and the mics inside it claim nothing of it", mic_presets.preset_now("Mic3", live()), None)
 
 sys.exit(_testkit.finish())
