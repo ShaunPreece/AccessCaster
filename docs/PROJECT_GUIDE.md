@@ -1106,6 +1106,16 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   `_tidy_fader_target` would gap-fill with it, so a mic would be both linked and on its own fader.
   Asserted in `test_specs.py`. For the same reason the tidy asks `pair_swallowing` before deciding a
   mic has gone missing: a linked mic is not absent, it is inside the pair.
+- **A LINKED PAIR IS A CHANNEL OF ITS OWN, AND A MIC IS ADDRESSED BY CHANNEL NAME, NEVER BY NUMBER.**
+  The desk plays a pair through INPUTSOURCE[pair code] and the strip it sits on; the two mics' own
+  inputs and strips reach nothing while it is linked (ear-proven, RODECASTER_PROTOCOL 6.5). So
+  `DeviceModel.pair_channels` gives each pair a mic entry ("Mic3+Mic4"), the Channels page lists it
+  in place of its mics (`shown_channels`), and every mic write (`channels.set_mic_gain` and the rest,
+  presets, auto gain, profiles) takes a channel NAME. A mic number survives only where a person
+  names a physical input, and `live_channel` turns a shortcut made for Mic 3 into the pair carrying
+  it. Asserted in `test_stereo_pairs.py`. A pair's first link copies the lower mic's input onto the
+  pair (`channels.seed_pair_input`); without it, linking moves the gain to whatever the pair's node
+  held. The mix grid model has no pair rows, so auto gain and the level check refuse a pair.
 - **A LEVELS ROW IS A STRIP, so its mute and solo are addressed BY FADER, not by channel name.**
   `action_set_fader_mute` / `action_set_fader_solo`. An empty fader and a stereo-linked pair both
   have no channel name to look up, and a pair is deliberately absent from the assignable channel

@@ -393,9 +393,9 @@ with as_device(devices.DUO), patched(
         (channels, {"mic_gain": lambda _blob, _ch: 40,
                     "set_mic_gain": lambda ch, db: nudged.append(ch)})):
     wake = show_actions.wake_channels()
-check("it wakes the Duo's two mics", wake["woken"], [1, 2])
+check("it wakes the Duo's two mics", wake["woken"], ["Mic1", "Mic2"])
 check("and fails none", wake["failed"], [])
-check("each is nudged and put back", nudged, [1, 1, 2, 2])
+check("each is nudged and put back", nudged, ["Mic1", "Mic1", "Mic2", "Mic2"])
 
 print("deleting both halves of a backup")
 # THE SHOW GOES FIRST, AND A FAILED SHOW DELETE KEEPS THE PROFILE: the profile is the only name

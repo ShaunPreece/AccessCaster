@@ -158,21 +158,23 @@ class SettingsTab(Tab):
                             *field("level_db"), words=lambda db: f"{db} decibels",
                             real_unit=True))
         # Auto gain sets a mic's preamp gain, which nothing else has. The level check works on
-        # every channel but Chat: it listens on the Chat output, which leaves the caller out.
-        if is_mic:
+        # every channel but Chat: it listens on the Chat output, which leaves the caller out. Both
+        # hear one channel by isolating its row of the mix grid, and a linked pair's row is not in
+        # the grid model, so a pair has neither.
+        is_pair = page.is_pair
+        if is_mic and not is_pair:
             auto = wx.Button(self, label="Set gain automatically")
             auto.Bind(wx.EVT_BUTTON, lambda _e: AutoGain(page, auto).run())
             self.sizer.Add(auto, 0, wx.ALL, gap(6))
-        if name != "Chat":
+        if name != "Chat" and not is_pair:
             page.section.level_check.button(self, self.sizer, name)
 
         self.mic_type = None
         if is_mic:
-            number = page.number
             self.add(Switch(page, self, self.sizer, "48V phantom power",
-                            lambda on: channel_actions.action_set_phantom(number, on), *field("phantom")))
+                            lambda on: channel_actions.action_set_phantom(name, on), *field("phantom")))
             self.add(Switch(page, self, self.sizer, "Invert polarity (phase)",
-                            lambda on: channel_actions.action_set_polarity(number, on), *field("polarity")))
+                            lambda on: channel_actions.action_set_polarity(name, on), *field("polarity")))
             self._mic_types = [(value, text) for value, text in data.get("mic_types") or []]
             if self._mic_types:
                 self.mic_type = labelled(self, self.sizer, "Mic type", lambda p: wx.Choice(p))
@@ -232,7 +234,7 @@ class SettingsTab(Tab):
             self.page.frame.say(f"{self.page.rec['label']} is already set to "
                                 f"{self.mic_type.GetString(index)}.")
             return
-        call(self, channel_actions.action_set_mic_type, self.page.number, value,
+        call(self, channel_actions.action_set_mic_type, self.page.name, value,
              done=lambda reply: self._mic_type_done(source, reply))
 
     def _mic_type_done(self, source, reply):
@@ -302,7 +304,7 @@ class PresetsTab(Tab):
             if reply.get("ok"):
                 # The whole chain moved: read it all again, which also shows the preset as on.
                 self.page.section.refresh(False)
-        call(self, mic_presets.action_apply_mic_preset, self.page.number, name, done=applied)
+        call(self, mic_presets.action_apply_mic_preset, self.page.name, name, done=applied)
 
     def _on_save(self, event):
         source = event.GetEventObject()
@@ -319,7 +321,7 @@ class PresetsTab(Tab):
                 # The channel is now this preset by definition: it was saved from these values.
                 self.page.rec["preset_now"] = {"name": name, "edited": False, "source": "record"}
                 self.page.section.presets_changed(reply.get("presets"))
-        call(self, mic_presets.action_save_mic_preset, self.page.number, name, done=saved)
+        call(self, mic_presets.action_save_mic_preset, self.page.name, name, done=saved)
 
     def _on_delete(self, event):
         source = event.GetEventObject()

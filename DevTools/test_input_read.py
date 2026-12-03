@@ -156,12 +156,10 @@ check("a bus has no table gain",
 
 print("\nSOURCE CODE IS THE ONE PER-CHANNEL NUMBER")
 for dev in (PRO2, DUO):
-    mics = [e for e in dev.ui_channels if e["kind"] == "mic"]
-    check(f"{dev.name}: mic channel numbers are source_code + 1",
-          [c.mic_channel_number(e) for e in mics], [e["source_code"] + 1 for e in mics])
-    check(f"{dev.name}: every channel's address round-trips back to itself",
-          [(dev.channel_for_input_key(dev.input_key(e)) or {}).get("name") for e in dev.ui_channels],
-          [e["name"] for e in dev.ui_channels])
+    everything = tuple(dev.ui_channels) + dev.pair_channels
+    check(f"{dev.name}: every channel's address round-trips back to itself, the pairs included",
+          [(dev.channel_for_input_key(dev.input_key(e)) or {}).get("name") for e in everything],
+          [e["name"] for e in everything])
     check(f"{dev.name}: no entry carries a stale input_slot",
           any("input_slot" in e for e in dev.ui_channels), False)
 

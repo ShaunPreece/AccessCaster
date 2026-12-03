@@ -236,11 +236,11 @@ def on_a_strip(entry) -> bool:
 
 # The highest-numbered mic on a fader: processing is addressed by strip, so a mic on no fader has
 # none. Mic 1 is never written by a test.
-mic = next((e for e in reversed(mics) if on_a_strip(e) and c.mic_channel_number(e) != 1), None)
+mic = next((e for e in reversed(mics) if on_a_strip(e) and e["name"] != "Mic1"), None)
 if mic is None:
     raise SystemExit("No mic other than Mic 1 is on a fader, so there is nothing safe to test.")
 line = lines[0]
-mic_n = c.mic_channel_number(mic)
+mic_n = mic["name"]
 def at(key) -> tuple:
     """The path the attached desk's own layout gives a key."""
     return tuple(rcp_transfer.address_of(key))

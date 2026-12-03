@@ -396,8 +396,10 @@ def wake_channels() -> dict:
         return {"ok": False, "woken": [],
                 "message": "The desk is not answering, so its mic channels could not be woken."}
     woken, failed = [], []
-    mics = [channels.mic_channel_number(c) for c in channels.active_ui_channels()
-            if c.get("kind") == "mic"]
+    # The channels as the desk now has them: a linked pair is heard through its own input, so it is
+    # the pair that is nudged, not the two mics inside it.
+    vec = rcp_read.strip_values(blob, "channelInputSource")
+    mics = [c["name"] for c in channels.shown_channels(vec) if c.get("kind") == "mic"]
     for ch in mics:
         try:
             now = channels.mic_gain(blob, ch)
@@ -409,7 +411,7 @@ def wake_channels() -> dict:
             with desk_access.hid_lock:
                 channels.set_mic_gain(ch, other)
                 channels.set_mic_gain(ch, now)
-            announcer.mark_self_gain(ch, True)
+            announcer.mark_self_gain(ch)
             woken.append(ch)
         except Exception as exc:          # one channel failing must not leave the rest unwoken
             diagnostics.event("wake.channel_failed", str(exc), mic=ch)

@@ -37,9 +37,6 @@ import rode_app  # RODE's app open: its fader moves are not pushed
 # ============================================================================
 
 
-# The Pro II's mic channels, 1-based.
-MIC_CHANNELS = (1, 2, 3, 4)
-
 GAIN_MIN_DB = 0
 GAIN_MAX_DB = 76
 # A line channel's Level (inputDigitalGain). The desk clamps; these are the bounds the UI offers
@@ -48,8 +45,15 @@ LEVEL_MIN_DB = -60
 LEVEL_MAX_DB = 12
 
 
-def _mic_key(channel: int) -> tuple:
-    """The node key of a 1-based mic channel's input values on the CONNECTED device.
+def is_mic_channel(channel: str) -> bool:
+    """Whether `channel` names a mic channel on the connected desk: a mic, or a stereo pair of
+    two, which has a mic's input of its own."""
+    entry = ui_channel(channel) if isinstance(channel, str) else None
+    return entry is not None and entry.get("kind") == "mic"
+
+
+def _mic_key(channel: str) -> tuple:
+    """The node key of a mic channel's input values on the CONNECTED device, by channel name.
 
     Raises a clear error if this desk's input-mic writes are not enabled, so the app disables the
     control rather than writing to an address nothing has confirmed.
@@ -59,11 +63,9 @@ def _mic_key(channel: int) -> tuple:
         raise RuntimeError(
             f"Input-mic controls (gain/phantom/type/polarity) are not supported on the "
             f"{dev.name} yet - its write format has not been decoded.")
-    ch = next((c for c in (dev.ui_channels or ())
-               if c.get("kind") == "mic" and int(c["source_code"]) + 1 == channel), None)
-    if ch is None:
-        raise ValueError(f"mic channel {channel} out of range for the {dev.name}")
-    return dev.input_key(ch)
+    if not is_mic_channel(channel):
+        raise ValueError(f"the {dev.name} has no mic channel {channel!r}")
+    return dev.input_key(ui_channel(channel))
 
 
 # Mic input type / voicing: inputMicrophoneType (int), at the same address as the gain. All 11
@@ -110,13 +112,13 @@ CHANNEL_PROP = {
 }
 
 
-def set_mic_gain(channel: int, db: int) -> int:
-    """Set a mic channel's input gain in dB (app: Audio Setup > channel gear > Level). channel 1-4
-    (Pro II) / 1-2 (Duo). Property 'inputMicrophoneGain'. Sent in normal mode."""
+def set_mic_gain(channel: str, db: int) -> int:
+    """Set a mic channel's input gain in dB (app: Audio Setup > channel gear > Level). Property
+    'inputMicrophoneGain'. Sent in normal mode."""
     return _t.write_at(_mic_key(channel), "inputMicrophoneGain", "int", db)
 
 
-def mic_gain(blob: bytes, channel: int):
+def mic_gain(blob: bytes, channel: str):
     """A mic channel's CURRENT input gain in dB, or None, read at the SAME address set_mic_gain
     writes to.
 
@@ -131,26 +133,26 @@ def mic_gain(blob: bytes, channel: int):
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
-def mic_gain_known(channel: int):
+def mic_gain_known(channel: str):
     """A mic channel's gain as the desk model last saw it, or None. For saying what changed, never
     for putting a gain back (`mic_gain`)."""
     v = desk_model.value(_mic_key(channel), "inputMicrophoneGain")
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
-def set_phantom(channel: int, on: bool) -> int:
+def set_phantom(channel: str, on: bool) -> int:
     """Enable/disable 48V phantom power (P48) on a mic channel. Property 'inputPower'
     (int 1=on, 0=off). Sent in normal mode."""
     return _t.write_at(_mic_key(channel), "inputPower", "int", 1 if on else 0)
 
 
-def set_polarity(channel: int, invert: bool) -> int:
+def set_polarity(channel: str, invert: bool) -> int:
     """Invert (flip) a mic channel's polarity/phase. Property 'inputPhaseFlip' (compact bool).
     On the INPUT node like gain/P48 - WRITE-VERIFIED via read-back. Sent in normal mode."""
     return _t.write_at(_mic_key(channel), "inputPhaseFlip", "bool", invert)
 
 
-def set_mic_type(channel: int, type_value: int) -> int:
+def set_mic_type(channel: str, type_value: int) -> int:
     """Set a mic channel's input type/voicing. See MIC_TYPE for confirmed names.
 
     THIS ALSO MOVES THE GAIN. The desk gives each voicing its own default preamp gain and applies it
@@ -166,7 +168,7 @@ def set_mic_type(channel: int, type_value: int) -> int:
     return _t.write_at(_mic_key(channel), "inputMicrophoneType", "int", type_value)
 
 
-def set_instrument_gain(channel: int, value: int) -> int:
+def set_instrument_gain(channel: str, value: int) -> int:
     """Instrument-input gain on a mic/combo channel (property 'inputInstrumentGain')."""
     return _t.write_at(_mic_key(channel), "inputInstrumentGain", "int", int(value))
 
@@ -189,7 +191,7 @@ PROC_CHANNEL_ORDER = ["Mic1", "Mic2", "Mic3", "Mic4", "Bluetooth", "SMARTpads",
 def _ui_entry_for(dev, channel):
     """Map `channel` (a device ui-channel NAME, or a 1-based PROC_CHANNEL_ORDER number) to the
     active device's ui_channels entry, or None if the device does not carry it right now."""
-    cmap = {c["name"]: c for c in dev.ui_channels_for(usb_expanded())}
+    cmap = {c["name"]: c for c in dev.ui_channels_for(usb_expanded()) + dev.pair_channels}
     if isinstance(channel, str):
         return cmap.get(channel)
     if isinstance(channel, int) and 1 <= channel <= len(PROC_CHANNEL_ORDER):
@@ -597,13 +599,13 @@ def strip_on_fader(channel) -> int | None:
 CHANNEL_FX_ON = {"echo": "echoOn", "reverb": "reverbOn"}
 
 
-def set_channel_effect(channel: int, effect: str, on: bool) -> int:
-    """Enable/disable a per-channel always-on EFFECT (echo / reverb), channel 1-4. Compact bool on the
+def set_channel_effect(channel: str, effect: str, on: bool) -> int:
+    """Enable/disable a mic channel's always-on EFFECT (echo / reverb). Compact bool on the
     channel-FX node fx_key(channel) = EFFECTS_PARAMETERS[the channel's LIVE strip index]
     (device-aware), so a mic moved off its default fader still hits the right strip."""
     _require_processing()
-    if not 1 <= channel <= 4:
-        raise ValueError(f"channel must be 1-4, got {channel}")
+    if not is_mic_channel(channel):
+        raise ValueError(f"echo and reverb are on mic channels only, not {channel!r}")
     prop = CHANNEL_FX_ON.get(effect)
     if prop is None:
         raise ValueError(f"unknown channel effect {effect!r}; known: {list(CHANNEL_FX_ON)}")
@@ -620,13 +622,13 @@ CHANNEL_FX_PARAMS = {
 _CHANNEL_FX_PARAM_SET = {p for ps in CHANNEL_FX_PARAMS.values() for p in ps}
 
 
-def set_channel_effect_param(channel: int, param: str, value01: float) -> int:
-    """Set one channel-effect PARAM (echo*/reverb*) on a mic channel 1-4, value normalised 0..1.
+def set_channel_effect_param(channel: str, param: str, value01: float) -> int:
+    """Set one channel-effect PARAM (echo*/reverb*) on a mic channel, value normalised 0..1.
     Float64 on the channel-FX node fx_key(channel) = EFFECTS_PARAMETERS[the channel's
     LIVE strip index] (device-aware); byte-for-byte the app's own write."""
     _require_processing()
-    if not 1 <= channel <= 4:
-        raise ValueError(f"channel must be 1-4, got {channel}")
+    if not is_mic_channel(channel):
+        raise ValueError(f"echo and reverb are on mic channels only, not {channel!r}")
     if param not in _CHANNEL_FX_PARAM_SET:
         raise ValueError(f"unknown channel-effect param {param!r}")
     v = max(0.0, min(1.0, float(value01)))
@@ -695,13 +697,26 @@ PROCESSING_MODULE_BOOLS = (
 # against the CONNECTED device each call, so the write actions look up the right strip.
 
 def active_ui_channels() -> tuple:
-    """The connected device's UI channels (falls back to the Pro II layout when offline)."""
+    """The connected device's UI channels (falls back to the Pro II layout when offline), every mic
+    on its own, whatever is linked. `shown_channels` is the list with the linked pairs in."""
     return devices.get_active_device().ui_channels_for(usb_expanded())
 
 
+def shown_channels(vec=None) -> tuple:
+    """The channels as the Channels page lists them for the fader layout `vec` (the desk model's
+    by default): each linked pair in place of its two mics (DeviceModel.shown_channels)."""
+    if vec is None:
+        vec = last_known_strip_vector()
+    return devices.get_active_device().shown_channels(usb_expanded(), vec)
+
+
 def ui_channel_map() -> dict:
-    """{name: ui-channel entry} for the connected device, e.g. {"Mic1": {...}, "Headset": {...}}."""
-    return {c["name"]: c for c in active_ui_channels()}
+    """{name: ui-channel entry} for every channel a name can address on the connected device, e.g.
+    {"Mic1": {...}, "Headset": {...}, "Mic1+Mic2": {...}}: the mics and every stereo pair, linked
+    or not, so a name resolves the same whatever the layout. Whether a channel has a strip is the
+    layout's business (`strip_on_fader`)."""
+    dev = devices.get_active_device()
+    return {c["name"]: c for c in active_ui_channels() + dev.pair_channels}
 
 
 def ui_channel(name: str) -> dict | None:
@@ -710,16 +725,27 @@ def ui_channel(name: str) -> dict | None:
     return ui_channel_map().get(name)
 
 
-def mic_channel_number(ch: dict) -> int:
-    """The 1-based mic channel number for a mic UI-channel entry, valid on every desk.
+def live_channel(name: str, vec=None) -> str:
+    """The channel that carries `name`'s audio in the fader layout `vec` (the desk model's by
+    default): the linked pair a mic is inside, or `name` itself. A shortcut or an automatic gain
+    named after Mic 3 acts on Mic 3 + 4 while they are linked, since Mic 3's own input and strip
+    then reach nothing."""
+    entry = ui_channel(name)
+    if entry is None or entry.get("kind") != "mic" or "pair" in entry:
+        return name
+    if vec is None:
+        vec = last_known_strip_vector()
+    for pair in devices.get_active_device().pair_channels:
+        if entry["source_code"] in pair["pair"] and pair["source_code"] in (vec or ()):
+            return pair["name"]
+    return name
 
-    Mics take the lowest source codes on both desks (Pro II 0-3, Duo 0-1), so channel ==
-    source_code + 1. Used to route the adaptive Channels
-    view's mic Level/effects to set_mic_gain / set_channel_effect (which take a 1-based mic
-    channel)."""
-    if ch.get("kind") != "mic":
-        raise ValueError(f"{ch.get('name')!r} is not a mic channel")
-    return int(ch["source_code"]) + 1
+
+def mic_name(number: int) -> str | None:
+    """The channel name of physical mic `number` (1-based) on the connected desk, or None. Mics take
+    the lowest source codes on both desks, so mic N is source code N - 1."""
+    return next((c["name"] for c in active_ui_channels()
+                 if c.get("kind") == "mic" and int(c["source_code"]) + 1 == number), None)
 
 
 # --- THE INPUT READ -----------------------------------------------------------------------------
@@ -742,17 +768,67 @@ def input_value(blob: bytes, ch: dict, prop: str, dev=None):
     return _r.keyed_value(blob, dev.input_key(ch), prop, None)
 
 
-def mic_gain_and_processing(mic: int):
-    """(gain dB, processing on) for one 1-based mic, from one fresh dump. CALLER HOLDS THE HID LOCK.
+# What a pair takes from its lower mic on its first link, in write order: the type first, since a
+# voicing sets its own gain.
+SEEDED_INPUT_PROPS = ("inputMicrophoneType", "inputMicrophoneGain", "inputInstrumentGain",
+                      "inputPower", "inputPhaseFlip")
 
-    The gain is read at the mic's own address (`input_value`). Processing is per STRIP, and the
-    strip is found from the same dump's fader vector rather than assumed to be mic - 1, so a
-    reordered layout reports the right strip's bypass. Processing is None while the mic is on no
-    fader."""
+
+def seed_pair_input(pair: str, mic: str, blob: bytes) -> list:
+    """Give linked pair `pair` mic `mic`'s input values, as `blob` holds them. CALLER HOLDS THE HID
+    LOCK, and the pair is on a strip.
+
+    The pair is heard through its own INPUTSOURCE node, which keeps whatever it last held (a
+    PodMic voicing at 50 dB on a pair never linked), so without this a link changes the gain and
+    voicing of the mic it is made from. A voicing replaces the strip's whole chain, so the chain is
+    put back once the voicing has applied. Returns the names of the values written."""
+    pkey, mkey = _mic_key(pair), _mic_key(mic)
+    want = {p: _r.keyed_value(blob, mkey, p, None) for p in SEEDED_INPUT_PROPS}
+    have = {p: _r.keyed_value(blob, pkey, p, None) for p in SEEDED_INPUT_PROPS}
+    voicing = (want["inputMicrophoneType"] is not None
+               and want["inputMicrophoneType"] != have["inputMicrophoneType"])
+    # A voicing also sets the gain, the instrument gain and phantom power, so after one every value
+    # is written, not only those that differed before it.
+    writes = [p for p in SEEDED_INPUT_PROPS
+              if want[p] is not None and (voicing or want[p] != have[p])]
+    if not writes:
+        return []
+    strip = _channel_strip(pair)
+    chain = read_chains(_r.read_model(fresh=True))[strip] if voicing else None
+    for prop in writes:
+        _t.write_at(pkey, prop, "bool" if prop == "inputPhaseFlip" else "int", want[prop])
+        if prop == "inputMicrophoneType":
+            await_settled_chain(strip)
+    if chain is not None:
+        write_chain(strip, chain, read_chains(_r.read_model(fresh=True))[strip])
+    return writes
+
+
+def await_settled_chain(strip: int, timeout: float = 8.0, pause: float = 0.3) -> None:
+    """Return once two fresh reads `pause` apart show strip `strip`'s chain unchanged: a voicing
+    takes the desk a second or two to apply, and a chain written inside that window is lost. Gives
+    up quietly at `timeout`."""
+    end = _time.monotonic() + timeout
+    prev = read_chains(_r.read_model(fresh=True))[strip]
+    while _time.monotonic() < end:
+        _time.sleep(pause)
+        cur = read_chains(_r.read_model(fresh=True))[strip]
+        if cur == prev:
+            return
+        prev = cur
+
+
+def mic_gain_and_processing(channel: str):
+    """(gain dB, processing on) for one mic channel, from one fresh dump. CALLER HOLDS THE HID
+    LOCK.
+
+    The gain is read at the channel's own address (`input_value`). Processing is per STRIP, and the
+    strip is found from the same dump's fader vector rather than assumed from the mic's number, so
+    a reordered layout reports the right strip's bypass. Processing is None while the channel is on
+    no fader."""
     blob = _r.read_model_stable(fresh=True)
-    entry = next((c for c in active_ui_channels()
-                  if c.get("kind") == "mic" and mic_channel_number(c) == mic), None)
-    if entry is None:
+    entry = ui_channel(channel)
+    if entry is None or entry.get("kind") != "mic":
         return None, None
     gain = input_value(blob, entry, "inputMicrophoneGain")
     bypass = _r.strip_values(blob, "channelBypassProcessing")
@@ -1007,6 +1083,12 @@ def park_chain(device_id: str, code: int, chain: dict) -> None:
         _park(_ORPHAN_FILE, device_id, code, chain)
 
 
+def has_parked_chain(device_id: str, code: int) -> bool:
+    """Whether `code` has a chain parked, left in place."""
+    per_device = _parked_load(_ORPHAN_FILE).get(str(device_id or ""))
+    return isinstance(per_device, dict) and str(int(code)) in per_device
+
+
 def take_chain(device_id: str, code: int) -> dict | None:
     """Pop `code`'s parked chain, or None if we never saw it leave. Popping is the point: once it
     is back on a strip the desk owns it again, and a stale copy would later overwrite an edit."""
@@ -1036,13 +1118,20 @@ def take_link(device_id: str, pair_code: int) -> dict | None:
     return _take(_LINK_FILE, device_id, pair_code)
 
 
-def read_channels(blob: bytes | None = None) -> list:
+def read_channels(blob: bytes | None = None, every_input: bool = False) -> list:
     """Read every UI channel's full state in one model dump, using the ACTIVE device's read map.
 
-    Returns a list (device ui_channels order) of dicts: name, label, kind, plus muted, level_db,
+    Returns a list (device ui_channels order, each linked pair in place of its two mics) of dicts:
+    name, label, kind, plus muted, level_db,
     processing_on, modules{}, params{} for all; and for mics also phantom, polarity, mic_type,
     effects{}. Mirrors the RODE app's per-channel panel so the window can present one adaptive
     Channels view.
+
+    `every_input` adds each mic a linked pair has taken in: it has no strip while linked, but its
+    own input values are still on the desk and come back on the unlink, so a profile keeps them.
+    They come FIRST, so a restore writes them before the pair: a voicing replaces a strip's chain,
+    whether one written to a mic with no strip reaches the pair's strip is unmeasured, and the
+    pair's processing has to be what lands last.
 
     INPUT values (mic gain / power / polarity / type; line inputDigitalGain) are read BY ADDRESS
     through `input_value`. Mute, solo and the chain are per STRIP: the strip is
@@ -1068,8 +1157,11 @@ def read_channels(blob: bytes | None = None) -> list:
     def inp(ch, prop):
         return input_value(model, ch, prop, dev)
 
+    shown = dev.shown_channels(usb_expanded(), src_vec)
+    if every_input:
+        shown = tuple(c for c in dev.ui_channels_for(usb_expanded()) if c not in shown) + shown
     out = []
-    for ch in dev.ui_channels_for(usb_expanded()):
+    for ch in shown:
         pi = strip_of(ch)
         # MUTE, SOLO and WIRELESS MIC MUTE are live state rather than stored settings, on the same
         # CHANNEL node as the processing, so they are read every time the panel is filled.

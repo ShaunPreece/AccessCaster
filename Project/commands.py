@@ -201,7 +201,7 @@ def _cough_key() -> dict:
     With nothing latched and every mic already muted it says so and writes nothing, rather than
     treating "all muted" as an invitation to open them."""
     global _muted_mics
-    mics = [c for c in channels.active_ui_channels() if c.get("kind") == "mic"]
+    mics = [c for c in channels.shown_channels() if c.get("kind") == "mic"]
     if not mics:
         return _fail("This desk has no mic channels.")
     if _muted_mics:
@@ -342,9 +342,10 @@ def _run_chan(arg: str) -> dict:
     what, _, name = arg.partition(":")
     if what == "solos.clear":
         return mute_solo.action_clear_solos()
-    ch = channels.ui_channel_map().get(name)
-    if ch is None:
+    if channels.ui_channel(name) is None:
         return _fail(f"This desk has no channel called {name}.")
+    # A shortcut made for Mic 3 acts on Mic 3 + 4 while they are linked: that is where Mic 3 is.
+    name = channels.live_channel(name)
     if what == "mute":
         now = _muted_now(name)
         if not now["ok"]:
@@ -361,8 +362,7 @@ def _run_chan(arg: str) -> dict:
     if what == "proc":
         return channel_actions.action_set_processing_enabled(name, not full["processing_on"])
     if what == "phantom":
-        mic = channels.mic_channel_number(ch)
-        return channel_actions.action_set_phantom(mic, not full["phantom"])
+        return channel_actions.action_set_phantom(name, not full["phantom"])
     return _fail(f"Unknown channel command {what}.")
 
 
@@ -680,10 +680,9 @@ def _preset_commands() -> list:
 def _run_preset(arg: str) -> dict:
     _what, _, rest = arg.partition(":")
     name, _, preset = rest.partition(":")
-    ch = channels.ui_channel_map().get(name)
-    if ch is None or ch.get("kind") != "mic":
+    if not channels.is_mic_channel(name):
         return _fail(f"{name} is not a microphone channel on this desk.")
-    return mic_presets.action_apply_mic_preset(channels.mic_channel_number(ch), preset)
+    return mic_presets.action_apply_mic_preset(channels.live_channel(name), preset)
 
 
 _DISPATCH = {

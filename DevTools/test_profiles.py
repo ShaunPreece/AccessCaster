@@ -628,8 +628,8 @@ mic_prof = dict(profile(), channels=[{"name": "Mic1", "kind": "mic", "level_db":
                                       "mic_type": 10, "phantom": False, "polarity": False,
                                       "instrument_gain": 20}])
 mic_calls, _ = apply_pro2(mic_prof)
-check("the gain is written once, with the saved value", args_of(mic_calls, "set_mic_gain"), [(1, 47)])
-check("the mic type is written once", args_of(mic_calls, "set_mic_type"), [(1, 10)])
+check("the gain is written once, with the saved value", args_of(mic_calls, "set_mic_gain"), [("Mic1", 47)])
+check("the mic type is written once", args_of(mic_calls, "set_mic_type"), [("Mic1", 10)])
 check_true("the mic TYPE write precedes the GAIN write",
            names_of(mic_calls).index("set_mic_type") < names_of(mic_calls).index("set_mic_gain"))
 check_true("and the instrument gain still follows the type, which is what sets it to 20",

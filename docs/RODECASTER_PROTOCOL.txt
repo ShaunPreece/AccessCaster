@@ -1048,6 +1048,21 @@ PROCESSING: a linked pair takes over the LOWER mic's strip, so it inherits that 
 voicing, and the upper mic goes off-fader and would lose its own. See PROJECT_GUIDE
 "processing is per STRIP" - channels.park_chain is what makes the round trip safe.
 
+INPUT VALUES: a linked pair is heard through ITS OWN INPUTSOURCE node (INPUTSOURCE[pair
+code]), not the two mics' nodes. EAR-PROVEN on a Pro II, 3rd December 2026, Mic 1 + 2
+linked with a voice on Mic 1: inputMicrophoneGain 50 -> 20 at INPUTSOURCE[4] took the
+voice almost to silence, and 55 -> 25 at INPUTSOURCE[0] (Mic 1's own) changed nothing.
+So linking moves the gain to whatever the pair's node holds: 50 on a node never touched,
+whatever the lower mic was set to. Phantom, polarity and mic type sit on the same node
+and are taken to follow it; not yet heard (no condenser was attached).
+PAN: a linked pair is a stereo source and pans by channelPanL / channelPanR on its strip
+(defaults 0.0 and 1.0, so the lower mic is hard left). EAR-PROVEN the same day: the left
+leg to 0.5 moved Mic 1 from the left ear to the middle, and channelPan at 1.0 did nothing.
+On that link, made by the channelInputSource write alone, INPUTSOURCE[4] read back
+inputType 0 and inputColour ff000000 throughout. inputType follows inputMicrophoneType
+(2 is the line path, which Line-in, type 0, selects), so the "inputType goes 0 -> 2" above
+comes from the RODE app's own inputMicrophoneType 0 write, not from the source write.
+
 
 --------------------------------------------------------------------------------
 7. SOUNDPADS AND TRANSFER MODE

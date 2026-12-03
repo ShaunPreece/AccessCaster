@@ -45,10 +45,6 @@ from wording import count
 PROFILES_DIR = data_path("profiles")
 PROFILE_VERSION = 2
 RESTORE_PACE = 0.02            # seconds between device writes during a restore
-# Mic channel name -> 1-based number. Pro II-shaped (Mic3/Mic4), but SAFE across devices because
-# restore refuses a cross-device restore: a Duo profile only ever carries Mic1/Mic2, and a
-# stray higher channel would fail the device's own mic guard (channels._mic_key) anyway.
-_MIC_NAME_TO_INT = {"Mic1": 1, "Mic2": 2, "Mic3": 3, "Mic4": 4}
 
 # ---- the full-dump snapshot ------------------------------------------------------------------
 # A profile records the CURATED settings above (the ones restore can write back) AND a snapshot of
@@ -616,8 +612,8 @@ def _mic_types_now() -> dict:
     """{mic channel name: its mic type} as the desk holds them before the restore, or {} when
     unreadable, which makes every type write wait for its voicing."""
     try:
-        return {rec.get("name"): rec.get("mic_type") for rec in channels.read_channels()
-                if rec.get("kind") == "mic"}
+        return {rec.get("name"): rec.get("mic_type")
+                for rec in channels.read_channels(every_input=True) if rec.get("kind") == "mic"}
     except Exception as exc:
         diagnostics.event("restore.mic_types_unread", str(exc))
         return {}
@@ -663,10 +659,9 @@ def _restore_channels(rs, prof_channels):
         cname = ch.get("name")
         rs.step(f"Restoring {cname} ({ch_i + 1} of {len(prof_channels)}).")
         if ch.get("kind") == "mic":
-            cnum = _MIC_NAME_TO_INT.get(cname)
-            if cnum is None:
+            if not channels.is_mic_channel(cname):
                 continue
-            _restore_mic(rs, ch, cname, cnum, types_now)
+            _restore_mic(rs, ch, cname, types_now)
         # THE CONNECTED DESK's line channels, not the Pro II's. Testing against the Pro II map
         # silently never restores a Duo profile's Headset level.
         elif ch.get("level_db") is not None and cname in channels.line_level_channels():
@@ -675,7 +670,7 @@ def _restore_channels(rs, prof_channels):
         _restore_processing(rs, ch, cname)
 
 
-def _restore_mic(rs, ch, cname, cnum, types_now):
+def _restore_mic(rs, ch, cname, types_now):
     """A mic channel's type, gain, input switches and effects."""
     # THE MIC TYPE GOES FIRST, before the gain: CHOOSING A VOICING SETS THAT VOICING'S OWN DEFAULT
     # GAIN (Dynamic 45, Condenser 25, PodMic 50, Broadcaster 27, Procaster 50, NT1 30, NT1-A 31,
@@ -685,17 +680,17 @@ def _restore_mic(rs, ch, cname, cnum, types_now):
     # a clean restore, where the reset has moved the voicing, does.
     if ch.get("mic_type") is not None:
         code = rs.choice(f"{cname} mic type", ch["mic_type"], channels.MIC_TYPE,
-                         lambda v: channels.set_mic_type(cnum, v))
+                         lambda v: channels.set_mic_type(cname, v))
         if code is not None and types_now.get(cname) != code:
             rs.step(f"Waiting for the {cname} voicing to finish applying.")
             _await_voicing(cname)
     if ch.get("level_db") is not None:
-        rs.write(f"{cname} gain", lambda v=ch["level_db"]: channels.set_mic_gain(cnum, int(v)))
+        rs.write(f"{cname} gain", lambda v=ch["level_db"]: channels.set_mic_gain(cname, int(v)))
     if ch.get("phantom") is not None:
-        rs.write(f"{cname} phantom", lambda v=ch["phantom"]: channels.set_phantom(cnum, bool(v)))
+        rs.write(f"{cname} phantom", lambda v=ch["phantom"]: channels.set_phantom(cname, bool(v)))
     if ch.get("polarity") is not None:
         rs.write(f"{cname} polarity",
-                 lambda v=ch["polarity"]: channels.set_polarity(cnum, bool(v)))
+                 lambda v=ch["polarity"]: channels.set_polarity(cname, bool(v)))
     # INSTRUMENT GAIN is restored; INPUT TYPE deliberately is not. inputType is DERIVED from the
     # mic type (Line-in -> 2, Instrument -> 1, any mic voicing -> 0), so writing it as well could
     # only produce a state the desk's own UI cannot make. The instrument gain is not derived:
@@ -703,17 +698,17 @@ def _restore_mic(rs, ch, cname, cnum, types_now):
     # SAVE ONLY: it is a string and there is no string channel-property writer.
     if ch.get("instrument_gain") is not None:
         rs.write(f"{cname} instrument gain", lambda v=ch["instrument_gain"]:
-                 channels.set_instrument_gain(cnum, int(v)))
+                 channels.set_instrument_gain(cname, int(v)))
     fx = ch.get("effects") or {}
     for eff in ("echo", "reverb"):
         if fx.get(eff) is not None:
             rs.write(f"{cname} {eff}", lambda eff=eff, v=fx[eff]:
-                     channels.set_channel_effect(cnum, eff, bool(v)))
+                     channels.set_channel_effect(cname, eff, bool(v)))
     for pkey in ("echo_params", "reverb_params"):
         for p, v in (fx.get(pkey) or {}).items():
             if v is not None:
                 rs.write(f"{cname} {p}", lambda p=p, v=v:
-                         channels.set_channel_effect_param(cnum, p, float(v)))
+                         channels.set_channel_effect_param(cname, p, float(v)))
 
 
 def _restore_processing(rs, ch, cname):

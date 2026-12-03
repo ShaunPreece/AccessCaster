@@ -43,7 +43,7 @@ def chain_follow_on() -> bool:
     return "chain_follow" in devices.get_active_device().caps
 
 
-def follow_chains(old_vec, new_vec, chains_before) -> str:
+def follow_chains(old_vec, new_vec, chains_before, inherits=()) -> str:
     """Move each channel's processing/effects chain to the strip it landed on, then VERIFY.
 
     Called with the HID lock held, immediately after the layout write. `chains_before` is the
@@ -58,8 +58,10 @@ def follow_chains(old_vec, new_vec, chains_before) -> str:
     previous occupant's voicing. Leaving and returning is not an edge case: it is the ordinary path
     for stereo link, which evicts the upper mic of a pair and hands it back on unlink.
 
-    Returns a sentence for the user: what moved, or precisely what did not. Never raises - a fader
-    move that succeeded must not be reported as a failure because the chain step had a problem."""
+    Returns a sentence for the user: what moved, or precisely what did not. A code in `inherits`
+    takes the chain on its strip by design (a pair's first link), so the sentence leaves it to the
+    caller. Never raises - a fader move that succeeded must not be reported as a failure because
+    the chain step had a problem."""
     try:
         # Where did each source live, and where does it live now? Sources present in both layouts and
         # sitting on a DIFFERENT strip are the ones whose chain has to travel.
@@ -85,10 +87,11 @@ def follow_chains(old_vec, new_vec, chains_before) -> str:
             if code in old_at or dst >= len(chains_before):
                 continue
             chain = channels.take_chain(device_id, code)
-            if chain is None:
-                homeless.append(code)      # never saw it leave (moved off-fader by the RODE
-            else:                          # app or the touchscreen, which we cannot see)
+            if chain is not None:
                 returns.append((code, dst, chain))
+            elif code not in inherits:
+                homeless.append(code)      # never saw it leave (moved off-fader by the RODE
+                                           # app or the touchscreen, which we cannot see)
         if not moves and not returns:
             return _chain_note(spec=active_faders(), parked=parked, homeless=homeless)
         written = 0
@@ -383,7 +386,7 @@ def action_set_stereo_link(pair_code: int, on: bool) -> dict:
         return {"ok": False, "message": f"{pair_code} is not a stereo pair on this desk."}
     lower, upper = pair
     label = spec.pair_label.get(int(pair_code), f"pair {pair_code}")
-    chain_note = mute_note = ""
+    chain_note = mute_note = input_note = ""
     kept = upper_fader = None
 
     def names(codes):
@@ -436,6 +439,9 @@ def action_set_stereo_link(pair_code: int, on: bool) -> dict:
             # Mutes are read before the write, since a linked mic has no strip of its own to read
             # afterwards.
             mutes = rcp_read.strip_values(blob, "channelOutputMute")
+            # A pair with no processing of its own kept for it is being linked for the first time
+            # (or was last unlinked outside the app), so it starts as a copy of its lower mic.
+            first_link = on and not channels.has_parked_chain(_layout_store_key(), pair_code)
 
             def muted_now(code):
                 i = next((j for j, c in enumerate(vec) if c == code), None)
@@ -448,8 +454,12 @@ def action_set_stereo_link(pair_code: int, on: bool) -> dict:
                 if target[i] != vec[i]:
                     rcp_transfer.set_fader_source(i, target[i])
             new = read_fader_vector(spec=spec)
+            # On the lower mic's own fader, the pair takes that mic's processing with the strip.
+            on_lower = lower in vec
             if chains_before is not None:
-                chain_note = follow_chains(vec, new, chains_before)
+                chain_note = follow_chains(
+                    vec, new, chains_before,
+                    inherits=(int(pair_code),) if first_link and on_lower else ())
             if on and int(pair_code) not in new:
                 return {"ok": False, "faders": new,
                         "labels": [channel_name(c, spec) for c in new],
@@ -459,6 +469,8 @@ def action_set_stereo_link(pair_code: int, on: bool) -> dict:
                             _where_now(lower, new, spec), _where_now(upper, new, spec),
                             chain_note]))}
             if on:
+                if first_link:
+                    input_note = _seed_pair(pair_code, lower, blob, spec, on_lower)
                 pair_muted = lower_muted or upper_muted
                 _settle_mutes(new, {int(pair_code): pair_muted})
                 channels.park_link(_layout_store_key(), pair_code, lower_muted, upper_muted,
@@ -494,9 +506,27 @@ def action_set_stereo_link(pair_code: int, on: bool) -> dict:
                     f"off-fader; put it on a fader yourself when you have one spare.")
     if chain_note:
         msg += " " + chain_note
-    msg += mute_note
+    msg += input_note + mute_note
     return {"ok": True, "faders": new, "labels": [channel_name(c, spec) for c in new],
             "stereo": stereo_link_state(new, spec), "message": msg}
+
+
+def _seed_pair(pair_code: int, lower: int, blob, spec, with_processing: bool) -> str:
+    """Give a newly linked pair its lower mic's input settings (`channels.seed_pair_input`), and
+    return the sentence that says so. `with_processing`: the pair took the lower mic's own fader,
+    and with it that mic's processing. Never raises: the link has landed, and a failure here leaves
+    the pair on its own settings, which the sentence says."""
+    pair = next(p for p in devices.get_active_device().pair_channels
+                if p["source_code"] == int(pair_code))
+    mic = next(c["name"] for c in channels.active_ui_channels() if c["source_code"] == lower)
+    what = "processing and mic settings" if with_processing else "mic settings"
+    try:
+        channels.seed_pair_input(pair["name"], mic, blob)
+    except Exception as exc:
+        return (f" {pair['label']} could not take {channel_name(lower, spec)}'s mic settings "
+                f"({exc}), so check its mic type and gain on the Channels page.")
+    return (f" {pair['label']} starts with {channel_name(lower, spec)}'s {what}, and keeps its "
+            f"own from then on.")
 
 
 def _where_now(code: int, vec, spec) -> str:

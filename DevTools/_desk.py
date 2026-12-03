@@ -174,7 +174,7 @@ def settled_chain(ch: int, timeout: float = 8.0, pause: float = 0.3) -> dict:
 def advanced_processing(ch: int) -> bool:
     """Whether mic `ch`'s strip has advanced processing on, from a fresh dump."""
     entry = next(e for e in channels.active_ui_channels()
-                 if e.get("kind") == "mic" and channels.mic_channel_number(e) == ch)
+                 if e.get("name") == f"Mic{ch}")
     return bool(rcp_read.keyed_value(rcp_read.read_model_stable(fresh=True),
                                      channels.proc_key(entry["name"]),
                                      channels.CHAIN_ADVANCED_PROP))
@@ -195,13 +195,13 @@ def put_mic_back(ch: int, before: dict, chain: dict, advanced: bool, settle: flo
     The type goes first: a voicing sets the gain, the instrument gain, phantom power and the whole
     chain, so each of those is written after it. The gains and phantom power are written even when
     the chain does not settle."""
-    channels.set_mic_type(ch, int(before["inputMicrophoneType"]))
+    channels.set_mic_type(f"Mic{ch}", int(before["inputMicrophoneType"]))
     try:
         put_chain_back(ch, chain, advanced)
     finally:
-        channels.set_mic_gain(ch, int(before["inputMicrophoneGain"]))
+        channels.set_mic_gain(f"Mic{ch}", int(before["inputMicrophoneGain"]))
         time.sleep(settle)
-        channels.set_instrument_gain(ch, int(before["inputInstrumentGain"]))
+        channels.set_instrument_gain(f"Mic{ch}", int(before["inputInstrumentGain"]))
         time.sleep(settle)
-        channels.set_phantom(ch, bool(before["inputPower"]))
+        channels.set_phantom(f"Mic{ch}", bool(before["inputPower"]))
         time.sleep(settle)

@@ -86,16 +86,20 @@ _FACTORY_MARKER_NAMES = ("Neutral", "Podcast Studio", "Broadcast")
 
 
 def _applied_preset_record() -> dict:
-    """{mic channel as str: preset name} for THIS desk. Empty if the record belongs to another one -
-    two desks would otherwise inherit each other's claims."""
-    return device_page.desk_record(_APPLIED_PRESETS_KEY)
+    """{mic channel name: preset name} for THIS desk. Empty if the record belongs to another one -
+    two desks would otherwise inherit each other's claims. A key that is a mic NUMBER ("1") is a
+    record written before channels were keyed by name, and is read as that mic's name."""
+    out = {}
+    for key, name in device_page.desk_record(_APPLIED_PRESETS_KEY).items():
+        mic = channels.mic_name(int(key)) if str(key).isdigit() else None
+        out.setdefault(mic or key, name)
+    return out
 
 
-def _note_applied_preset(channel: int, name: str) -> None:
+def _note_applied_preset(channel: str, name: str) -> None:
     """Remember that we just applied `name` to a mic channel. Best-effort, like every other setting:
     losing it costs a name in the UI, never a device state."""
-    device_page.save_desk_record(_APPLIED_PRESETS_KEY,
-                                 {**_applied_preset_record(), str(int(channel)): name})
+    device_page.save_desk_record(_APPLIED_PRESETS_KEY, {**_applied_preset_record(), channel: name})
 
 
 def _preset_matches(props: dict, ch: dict) -> bool:
@@ -128,7 +132,7 @@ def _preset_matches(props: dict, ch: dict) -> bool:
     return True
 
 
-def preset_now(channel: int, ch: dict):
+def preset_now(channel: str, ch: dict):
     """What this mic strip is on: {name, edited, source}, or None when nothing can be claimed.
 
     Order of trust, most reliable first:
@@ -142,7 +146,7 @@ def preset_now(channel: int, ch: dict):
     idx = ch.get("preset_index")
     if isinstance(idx, int) and 0 <= idx < len(_FACTORY_MARKER_NAMES):
         return {"name": _FACTORY_MARKER_NAMES[idx], "edited": False, "source": "device"}
-    name = _applied_preset_record().get(str(int(channel)))
+    name = _applied_preset_record().get(channel)
     if not name:
         return None
     props = {**_load_factory_presets(), **_load_user_presets()}.get(name)
@@ -153,7 +157,7 @@ def preset_now(channel: int, ch: dict):
     return {"name": name, "edited": not _preset_matches(props, ch), "source": "record"}
 
 
-def _read_channel_preset_props(channel: int) -> dict:
+def _read_channel_preset_props(channel: str) -> dict:
     """Read the current preset-property values for one mic channel (for 'save as').
 
     NEVER INDEX THE PROCESSING ARRAYS WITH `channel - 1`: that assumes a mic's chain sits at its own
@@ -167,7 +171,7 @@ def _read_channel_preset_props(channel: int) -> dict:
     return {p: found[p] for p in _PRESET_PROPS if p in found}
 
 
-def _strip_props(blob: bytes, channel: int) -> dict:
+def _strip_props(blob: bytes, channel: str) -> dict:
     """{property: value} for the chain on a channel's strip, read from that strip's own node
     (`channels.read_chains`), so a stray copy of a name elsewhere in the dump cannot shift it.
     A property the node does not carry is left out."""
@@ -189,7 +193,7 @@ _MODULE_LABEL = {"hpfOn": "high-pass filter", "eqOn": "equaliser", "compressorOn
                  "eqLowOn": "EQ low band"}
 
 
-def _read_channel_modules(channel: int) -> dict:
+def _read_channel_modules(channel: str) -> dict:
     """The module on/off flags for one mic channel's STRIP, plus its master processing state.
 
     Same strip resolution as every other processing read (channels.channel_strip_index off the
@@ -201,9 +205,13 @@ def _read_channel_modules(channel: int) -> dict:
     return out
 
 
-def action_apply_mic_preset(channel: int, name: str) -> dict:
-    if channel not in channels.MIC_CHANNELS:
-        return {"ok": False, "message": f"Mic channel {channel} is not valid."}
+def _label(channel: str) -> str:
+    return (channels.ui_channel(channel) or {}).get("label", channel)
+
+
+def action_apply_mic_preset(channel: str, name: str) -> dict:
+    if not channels.is_mic_channel(channel):
+        return {"ok": False, "message": f"{channel} is not a mic channel on this desk."}
     presets = {**_load_factory_presets(), **_load_user_presets()}
     props = presets.get(name)
     if not props:
@@ -220,7 +228,7 @@ def action_apply_mic_preset(channel: int, name: str) -> dict:
     # Remember it, so coming back to this channel can still say what it is on. The device marker
     # cannot do that job for a custom preset, or for a factory one once a slider moves (preset_now).
     _note_applied_preset(channel, name)
-    msg = f"Mic {channel} set to the {name} preset."
+    msg = f"{_label(channel)} set to the {name} preset."
     turned_on = [_MODULE_LABEL.get(p, p) for p in channels.PROCESSING_MODULE_BOOLS
                  if after.get(p) and not before.get(p)]
     turned_off = [_MODULE_LABEL.get(p, p) for p in channels.PROCESSING_MODULE_BOOLS
@@ -236,10 +244,10 @@ def action_apply_mic_preset(channel: int, name: str) -> dict:
     return {"ok": True, "message": msg}
 
 
-def action_save_mic_preset(channel: int, name: str) -> dict:
+def action_save_mic_preset(channel: str, name: str) -> dict:
     name = (name or "").strip()
-    if channel not in channels.MIC_CHANNELS:
-        return {"ok": False, "message": f"Mic channel {channel} is not valid."}
+    if not channels.is_mic_channel(channel):
+        return {"ok": False, "message": f"{channel} is not a mic channel on this desk."}
     if not name:
         return {"ok": False, "message": "Please enter a name for the preset."}
     if name in _load_factory_presets():
@@ -257,7 +265,7 @@ def action_save_mic_preset(channel: int, name: str) -> dict:
     # The channel now IS this preset by definition - it was saved from these very values - so the
     # strip adopts the new name straight away rather than still claiming whatever it was based on.
     _note_applied_preset(channel, name)
-    return {"ok": True, "message": f"Saved Mic {channel}'s current settings as {name}.",
+    return {"ok": True, "message": f"Saved {_label(channel)}'s current settings as {name}.",
             "presets": preset_list()}
 
 

@@ -96,7 +96,7 @@ def save_desk(safe: str, include_pads: bool, prog, baseline: bool = False, show=
             # the whole job, and the last word of the last one cannot be mistaken for a pad name.
             prog("Backing up the settings.")
             blob = rcp_read.read_model_stable()
-            chans = channels.read_channels(blob)
+            chans = channels.read_channels(blob, every_input=True)
             if include_pads:
                 pad_backup = soundpad.backup_pads(profiles.pads_dir(safe), progress=None)
                 n = len(pad_backup.get("pads") or [])

@@ -55,9 +55,9 @@ def main() -> int:
     fail = 0
     try:
         print(f"\n-- putting Mic {ch} where a factory reset would leave it --")
-        channels.set_mic_type(ch, FACTORY_TYPE)
+        channels.set_mic_type(f"Mic{ch}", FACTORY_TYPE)
         time.sleep(SETTLE)
-        channels.set_mic_gain(ch, FACTORY_GAIN)
+        channels.set_mic_gain(f"Mic{ch}", FACTORY_GAIN)
         time.sleep(SETTLE)
         start = read_input(slot)
         print(f"   gain {start['inputMicrophoneGain']}, type {start['inputMicrophoneType']}")
