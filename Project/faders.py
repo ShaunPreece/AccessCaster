@@ -7,14 +7,14 @@ virtual faders. The per-desk shape is devices.FaderSpec, the writes rcp_transfer
 
 from __future__ import annotations
 
-import time
-
 import announcer
 import change_words
 import channels
 import desk_access
+import desk_live
 import device_page
 import devices
+import encoder_ring
 import rcp_read
 import rcp_transfer
 import wording
@@ -739,7 +739,7 @@ def fader_levels(blob: bytes) -> dict:
     raw = rcp_transfer.fader_levels(blob)
     # A virtual fader's MUTE and SOLO have no control on the unit, so software is the only way to
     # reach them, which is why they sit beside its level here. Its LEVEL is not in that position:
-    # the encoder cycles onto the virtual faders (announcer._encoder_ring).
+    # the encoder cycles onto the virtual faders (encoder_ring.ring).
     mutes = rcp_read.strip_values(blob, "channelOutputMute")
     solos = rcp_read.strip_values(blob, channels.CUE_PROP)
     # The monitor level, the two output MUTES and the Bluetooth output LEVEL, all proven writable.
@@ -835,20 +835,27 @@ def action_set_monitor_speaker_level(percent: int) -> dict:
 # strip and then none does the same from software, and overrides a target the touchscreen chose
 # even while systemChannelSelected already reads -1: on a Pro II, an encoder turning Mic 1's gain
 # that way turns the monitor level afterwards. The strip is selected, never turned, so no gain moves.
-_ENCODER_SELECT_SETTLE_S = 0.8
+# Between the two writes the encoder turns that strip's gain, so the second write follows the desk's
+# push of the first (about 0.1 s) rather than a fixed wait; the cap covers a push that never comes.
+_ENCODER_SELECT_WAIT_S = 0.8
 ENCODER_HOME = "Encoder on the virtual faders and monitor."
 
 
 def action_reset_encoder() -> dict:
     """Put the encoder back on the virtual faders and the monitor, whatever it was bound to."""
     try:
-        with desk_access.hid_lock:
-            for strip in (0, -1):
-                announcer.mark_self_write("channel_selected")
-                rcp_transfer.write_at(rcp_transfer.SYSTEM, "systemChannelSelected", "int", strip)
-                time.sleep(_ENCODER_SELECT_SETTLE_S)
+        with desk_live.PushListener() as listener:
+            announcer.mark_self_write("channel_selected")
+            with desk_access.hid_lock:
+                rcp_transfer.write_at(rcp_transfer.SYSTEM, "systemChannelSelected", "int", 0)
+            listener.wait_for("systemChannelSelected", _ENCODER_SELECT_WAIT_S,
+                              match=lambda v: v == 0)
+            announcer.mark_self_write("channel_selected")
+            with desk_access.hid_lock:
+                rcp_transfer.write_at(rcp_transfer.SYSTEM, "systemChannelSelected", "int", -1)
     except Exception as exc:
         return {"ok": False, "message": f"Could not move the encoder: {exc}"}
+    encoder_ring.home()
     return {"ok": True, "message": ENCODER_HOME}
 
 

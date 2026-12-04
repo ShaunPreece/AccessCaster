@@ -34,6 +34,7 @@ import time
 from typing import NamedTuple, Optional
 
 import desk_model
+import encoder_ring
 import diagnostics
 import rcp_hid
 import rcp_read
@@ -185,6 +186,7 @@ def _broadcast(event) -> None:
         elif isinstance(event, Lost):
             _connected.clear()
             desk_model.set_connected(False)
+            encoder_ring.forget()
         for sub in _subscribers:
             sub._put(event)
 
@@ -278,6 +280,7 @@ def _run() -> None:
             continue
         if push is not None:
             was = desk_model.apply_push(push.path, push.name, push.value, push.kind)
+            encoder_ring.apply_push(push.name, push.key, push.value, push.kind, was)
             _fan_out(push._replace(was=was))
     if dev is not None:
         rcp_hid.close_handle(dev, "desk listener")

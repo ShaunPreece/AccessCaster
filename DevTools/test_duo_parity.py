@@ -26,6 +26,7 @@ import channels
 import desk_labels
 import device_page
 import devices
+import encoder_ring
 import faders
 import rcp_read
 import rcp_transfer
@@ -64,12 +65,12 @@ print("ENCODER RING IS DERIVED FROM THE DEVICE, NOT HARDCODED")
 # The ring is the faders with no physical pot, then the monitor. Pro II: 6 physical of 9, so
 # faders 7/8/9 + monitor - which must match the desk's own ring order exactly.
 with as_device(devices.PRO2):
-    check("Pro II ring unchanged", announcer._encoder_ring(),
+    check("Pro II ring unchanged", encoder_ring.ring(),
           (("fader", 6), ("fader", 7), ("fader", 8), ("monitor", 0)))
 with as_device(devices.DUO):
     # Duo: 4 physical of 9, so five virtual faders (indices 4-8) then the monitor. The ORDER is
     # unobserved on that desk; what matters here is that it is not the Pro II's three.
-    check("Duo ring covers its five virtual faders", announcer._encoder_ring(),
+    check("Duo ring covers its five virtual faders", encoder_ring.ring(),
           (("fader", 4), ("fader", 5), ("fader", 6), ("fader", 7), ("fader", 8), ("monitor", 0)))
 
 print("\nSPOKEN NAMES USE THE DUO'S OWN SOURCES (code 2 = Headset, NOT Mic 3)")
