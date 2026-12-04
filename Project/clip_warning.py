@@ -26,6 +26,7 @@ _CLIP_RETRY_S = 10.0
 _clip_watcher = None
 _clip_lock = threading.Lock()
 _clip_wake = threading.Event()
+_clip_quit = threading.Event()
 _clip_supervisor = None
 
 
@@ -55,7 +56,11 @@ def _clip_start() -> str:
     if not w.start():
         return w.error or "The meter could not start."
     with _clip_lock:
-        _clip_watcher = w
+        quitting = _clip_quit.is_set()      # the exit came while the meter was opening
+        if not quitting:
+            _clip_watcher = w
+    if quitting:
+        w.stop()
     return ""
 
 
@@ -71,7 +76,7 @@ def _clip_supervise() -> None:
     """Keep the watcher matching the setting, retrying every `_CLIP_RETRY_S` while the desk's
     audio is away. A failure is logged once until it changes."""
     said = ""
-    while True:
+    while not _clip_quit.is_set():
         with _clip_lock:
             running = bool(_clip_watcher and _clip_watcher.running)
         if clip_warning_on():
@@ -93,6 +98,19 @@ def start_clip_warning() -> None:
         _clip_supervisor = threading.Thread(target=_clip_supervise, daemon=True,
                                             name="clip-warning")
         _clip_supervisor.start()
+
+
+def stop_clip_warning() -> None:
+    """Stop the supervisor and close the meter, for the app's exit. On macOS the meter is an
+    AudioQueue whose callbacks run on threads of the system's own; one that fires while Python is
+    finalising kills the process, so the queue is disposed before the interpreter exits."""
+    global _clip_supervisor
+    _clip_quit.set()
+    _clip_wake.set()
+    t, _clip_supervisor = _clip_supervisor, None
+    if t is not None:
+        t.join(timeout=2.0)
+    _clip_stop()
 
 
 def action_set_clip_warning(on: bool) -> dict:
