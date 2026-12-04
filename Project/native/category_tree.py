@@ -24,6 +24,13 @@ import sys
 import wx
 import wx.dataview as dv
 
+# The tree's hint. With VoiceOver's Quick Nav on, VoiceOver takes the arrow keys, so the outline
+# never sees Right and Left; VoiceOver's own disclosure command works either way.
+HINT = {
+    "darwin": ("Right arrow expands a category and Left arrow collapses it. With Quick Nav on, "
+               "press VoiceOver and Backslash instead."),
+}.get(sys.platform, "Right arrow expands a category and Left arrow collapses it.")
+
 
 class Win32Tree(wx.TreeCtrl):
     def __init__(self, parent, on_select):

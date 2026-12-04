@@ -29,7 +29,7 @@ from native.app_settings_section import AppSettingsSection
 from native.backups_section import BackupsSection
 from native.callme_section import CallMeSection
 from native.calls import call
-from native.category_tree import CategoryTree
+from native.category_tree import HINT as TREE_HINT, CategoryTree
 from native.channels_section import ChannelsSection
 from native.desk_state import DeskState
 from native.dialogs import modal_dialogs
@@ -77,6 +77,7 @@ class MainFrame(Speaker, wx.Frame):
         # A static text created just before a control names it, the standard Win32 labelling.
         tree_label = wx.StaticText(root, label="Categories")
         self.tree = CategoryTree(root, self._on_select)
+        a11y.describe(self.tree, TREE_HINT)
         # The pages share one host and are shown and hidden directly. wx.Simplebook would do the
         # same job, but it moves the focus into each page it switches to, which pulls focus out of
         # the tree on every arrow press.
