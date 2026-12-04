@@ -137,7 +137,7 @@ def stop(reason: str) -> None:
     """What the app lets go of on the way out. Safe to call more than once.
 
     A running auto gain or level check ends first and puts the desk back, since a quit when
-    Windows ends the session gives no warning. The endpoint watcher and the global shortcuts go
+    Windows ends the session gives no warning, and the clip warning's meter closes with them. The endpoint watcher and the global shortcuts go
     next. Then any Hold-mode pad a shortcut is holding, which would otherwise keep playing with
     nothing left to release it, and any live preview still engaged on a mic. The speech output
     closes, since a device left open holds the process's exit up, and the desk listener closes its
@@ -145,6 +145,7 @@ def stop(reason: str) -> None:
     diagnostics.event("app.stopping", reason)
     autogain_actions.cancel_and_wait()
     level_check.stop_check()
+    clip_warning.stop_clip_warning()
     usb_audio.stop_virtual_devices()
     shortcuts.stop()
     pad_shortcuts.release_held()
