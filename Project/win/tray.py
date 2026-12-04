@@ -210,6 +210,10 @@ class Icon:
         return result.value
 
 
+def install_app_menu(owner) -> None:
+    """Windows has no app menu bar: the window and the tray icon's menu are the whole app."""
+
+
 def quit_asked_by_user() -> bool:
     """Windows asks wx's end-session question only when the session is ending."""
     return False

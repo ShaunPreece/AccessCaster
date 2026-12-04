@@ -21,6 +21,8 @@ APP_NAME = "AccessCaster"
 # shutting down.
 _QUIT_REASON = int.from_bytes(b"why?", "big")
 _SHOW_TIMEOUT_S = 10.0
+_OPEN_ID = wx.NewIdRef()
+_menu_bar = None    # held here: the common menu bar belongs to no window
 
 
 class _MenuBarIcon(wx.adv.TaskBarIcon):
@@ -87,6 +89,24 @@ class Icon:
 
         wx.CallAfter(show)
         return handle[0] if shown.wait(_SHOW_TIMEOUT_S) else None
+
+
+def install_app_menu(owner) -> None:
+    """The menu bar every Mac app has, whether or not its window is open. wx moves the Quit item
+    into the app's own menu, where Command+Q reaches it; without one, that menu is empty and
+    Command+Q does nothing. Quit is the status menu's, which waits for a desk part-way through a
+    change."""
+    global _menu_bar
+    window = wx.Menu()
+    window.Append(_OPEN_ID, "AccessCaster Window")
+    window.Append(wx.ID_EXIT, f"Quit {APP_NAME}\tCtrl+Q")
+    bar = wx.MenuBar()
+    bar.Append(window, "&Window")
+    wx.MenuBar.MacSetCommonMenuBar(bar)
+    app = wx.GetApp()
+    app.Bind(wx.EVT_MENU, lambda _event: owner.menu_chosen("open"), id=_OPEN_ID)
+    app.Bind(wx.EVT_MENU, lambda _event: owner.menu_chosen("quit"), id=wx.ID_EXIT)
+    _menu_bar = bar
 
 
 def window_to_raise(handle: int) -> int:

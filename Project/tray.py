@@ -31,6 +31,8 @@ The platform supplies:
     "&"), `owner.menu_chosen(key)`, `owner.notice_chosen()`, `owner.request_quit()`,
     `owner.session_ending()`, and reads `owner.quitting`.
   - `window_to_raise(handle)`: a modal dialog open on the window, or the window itself.
+  - `install_app_menu(owner)`: the app's own menu bar, where the system has one, made on the UI
+    thread. It calls back `owner.menu_chosen("open")` and `owner.menu_chosen("quit")`.
   - `quit_asked_by_user()`: whether wx's end-session question, asked now, is the user quitting the
     app rather than the session ending.
   - `find_running(wait_s)`: this session's running copy, or None, looking for up to `wait_s`.
@@ -66,11 +68,11 @@ from selfupdate import phrases as update_phrases
 from wording import OS_NAME
 
 if sys.platform == "win32":
-    from win.tray import (Icon, find_running, open_log, open_running, quit_asked_by_user,
-                          show_refusal, window_to_raise)
+    from win.tray import (Icon, find_running, install_app_menu, open_log, open_running,
+                          quit_asked_by_user, show_refusal, window_to_raise)
 elif sys.platform == "darwin":
-    from mac.tray import (Icon, find_running, open_log, open_running, quit_asked_by_user,
-                          show_refusal, window_to_raise)
+    from mac.tray import (Icon, find_running, install_app_menu, open_log, open_running,
+                          quit_asked_by_user, show_refusal, window_to_raise)
 else:
     raise ImportError(f"No tray icon for {sys.platform}: the Windows one is win/tray.py")
 
@@ -113,6 +115,7 @@ class TrayApp:
         self._notice = "app"              # what the last notification was about: app or firmware
         self.icon = Icon(self)
         self.icon.add()
+        install_app_menu(self)
         app_updates.notify = self._notify
         firmware_auto.notify = lambda text: self._notify(text, firmware_auto.NOTIFICATION_TITLE,
                                                           "firmware")
