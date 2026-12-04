@@ -250,6 +250,7 @@ _POT_COUNT = 4
 # `systemChannelSelected` can read -1 while it turns a mic gain.
 _ENC_DEAD_S = 0.45     # a turn with no level change within this was a turn against nothing
 _ENC_DEAD_GAP_S = 4.0  # and do not repeat that message more often than this
+_ENC_STOP_SPIN_S = 1.0  # turns against a stop closer together than this are one spin, said once
 
 
 def handle_report(b: bytes, st: dict) -> None:
@@ -320,10 +321,19 @@ def handle_push(push, st: dict) -> None:
         # Raw rotation, a COMPOSITE whose first member is the signed step (+1 clockwise, -1 anti).
         # We do not announce the turn itself - the level change that follows says everything - but
         # if NOTHING follows, flush_pending speaks up (see _ENC_DEAD_S). EXCEPT at the ends
-        # of the range: turning down at 0, or up at maximum, legitimately changes nothing.
+        # of the range: turning down at 0, or up at maximum, legitimately changes nothing, and the
+        # desk pushes nothing for it, so the ring entry and its level are said instead, once per
+        # spin (_ENC_STOP_SPIN_S).
         if levels_on:
             delta = val[0][0] if kind == "pair" and val and val[0][1] == "int" else 0
-            st["enc_turn_at"] = None if _at_limit(st, delta) else time.monotonic()
+            if _at_limit(st, delta) and desk_model.selected_channel() == -1:
+                st["enc_turn_at"] = None
+                now = time.monotonic()
+                if now - st.get("enc_stop_at", 0.0) > _ENC_STOP_SPIN_S:
+                    _say(_ring_phrase(st, st["enc_pos"]))
+                st["enc_stop_at"] = now
+            else:
+                st["enc_turn_at"] = time.monotonic()
         return
     if name == "systemChannelSelected":
         # -1 = nothing selected, and the encoder is back on the levels ring. Anything else is a STRIP

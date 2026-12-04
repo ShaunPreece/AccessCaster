@@ -619,16 +619,32 @@ st["enc_pos"] = 3                                                 # monitor; nex
 tap(st)
 check("and the next press quotes the level it set", SPOKEN, ["Mic 2 45 percent"])
 
-# Turning down at zero: nothing moves, and that is a floor, not an unbound encoder.
+# Turning down at zero: nothing moves, and that is a floor, not an unbound encoder. The desk pushes
+# nothing for it, so the entry and its level are said, once for a spin.
 st = fresh_st()
 st["enc_pos"] = 0
 at(rcp_transfer.fader_key(6), "faderLevel", 0, "int")
 SPOKEN.clear()
 announcer.handle_report(encsig_packet(-1), st)
 check("a downward turn at 0 is not treated as a dead turn", st.get("enc_turn_at"), None)
+check("and says the entry at its stop", SPOKEN, ["Mic 2 0 percent"])
+announcer.handle_report(encsig_packet(-1), st)
+check("once for a spin", SPOKEN, ["Mic 2 0 percent"])
+st["enc_stop_at"] = time.monotonic() - (announcer._ENC_STOP_SPIN_S + 0.05)
+announcer.handle_report(encsig_packet(-1), st)
+check("and again for the next spin", SPOKEN, ["Mic 2 0 percent"] * 2)
+SPOKEN.clear()
 st["levels_at"] = time.monotonic() - (announcer._SETTLE_S + 0.05)
 announcer.flush_pending(st)
 check("so nothing says 'not linked'", SPOKEN, [])
+
+# A channel button holding the encoder turns that channel's gain, so the ring's stop is not news.
+select(0)
+SPOKEN.clear()
+st["enc_stop_at"] = 0.0
+announcer.handle_report(encsig_packet(-1), st)
+check("a channel button holding the encoder says no ring stop", SPOKEN, [])
+select(-1)
 
 # Turning UP from 0 could move, so a dead turn there is still worth reporting.
 SPOKEN.clear()
