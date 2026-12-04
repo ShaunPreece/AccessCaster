@@ -21,7 +21,7 @@ import app_settings_actions
 import device_page
 import rode_app
 import rode_follow
-from native import announce
+from native import a11y, announce
 from native.app_settings_section import AppSettingsSection
 from native.backups_section import BackupsSection
 from native.callme_section import CallMeSection
@@ -52,6 +52,7 @@ SECTIONS = [
 
 APP_TITLE = "AccessCaster"
 NO_DESK_TITLE = f"{APP_TITLE}, no desk connected"
+TREE_HINT = "Right arrow expands a category and Left arrow collapses it."
 
 
 class MainFrame(Speaker, wx.Frame):
@@ -65,6 +66,7 @@ class MainFrame(Speaker, wx.Frame):
         tree_label = wx.StaticText(root, label="Categories")
         self.tree = wx.TreeCtrl(root, style=wx.TR_HIDE_ROOT | wx.TR_HAS_BUTTONS
                                 | wx.TR_LINES_AT_ROOT | wx.TR_SINGLE)
+        a11y.describe(self.tree, TREE_HINT)
         # The pages share one host and are shown and hidden directly. wx.Simplebook would do the
         # same job, but it moves the focus into each page it switches to, which pulls focus out of
         # the tree on every arrow press.
