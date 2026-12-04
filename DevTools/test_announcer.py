@@ -20,6 +20,7 @@ import channels
 import desk_live
 import desk_model
 import devices
+import encoder_ring
 import mute_solo
 import pad_shortcuts
 import rcp_hid
@@ -259,24 +260,36 @@ announcer.mark_self_write(("output_mute", "outputMonMute"))
 said, _ = run([push(MON_MUTE, "outputMonMute", v_bool(True))], st=st_o, cold_cache=False)
 check("the app's own monitor mute is not spoken back", said, [])
 at(rcp_transfer.OUTPUT, "outputMonMute", False, "bool")
-hold_st = {"pending": None, "at": 0.0, "enc_down_at": 1.0, "enc_hold": False}
-run([push(MON_MUTE, "outputMonMute", v_bool(True))], st=hold_st, cold_cache=False)
-check("a monitor mute during an encoder press marks it a hold", hold_st["enc_hold"], True)
 # The hold's mute says where the encoder is, so the next press can name what it moves on to even
 # when no level has moved since the app started.
-check("a monitor hold places the ring on the monitor", hold_st["enc_pos"],
-      announcer._encoder_ring().index(("monitor", 0)))
-fader_hold = {"pending": None, "at": 0.0, "enc_down_at": 1.0, "enc_hold": False}
-run([state_packet("channelOutputMute", 6, True)], st=fader_hold, cold_cache=False)
-check("a virtual fader hold places the ring on that fader", fader_hold["enc_pos"],
-      announcer._encoder_ring().index(("fader", 6)))
+encoder_ring.forget()
+run([push([0x06], "encoderPressed", v_bool(True)), push(MON_MUTE, "outputMonMute", v_bool(True)),
+     push([0x06], "encoderPressed", v_bool(False))], cold_cache=False)
+check("a monitor mute during an encoder press is a hold", encoder_ring.last_press(),
+      encoder_ring.HELD)
+check("a monitor hold places the ring on the monitor", encoder_ring.entry(), ("monitor", 0))
+run([push([0x06], "encoderPressed", v_bool(True)), state_packet("channelOutputMute", 6, True)],
+    cold_cache=False)
+check("a virtual fader hold places the ring on that fader", encoder_ring.entry(), ("fader", 6))
+encoder_ring.forget()
 
 print("\nSPOKEN POSITIONS: IMMEDIATE, INTERRUPTING, NEVER STACKING")
 
 
 def fresh_st():
-    return {"pending": None, "at": 0.0, "levels": {}, "levels_at": 0.0, "enc_pos": None,
-            "enc_down_at": None, "enc_hold": False, "said": {}, "said_at": {}}
+    encoder_ring.forget()
+    return {"pending": None, "at": 0.0, "levels": {}, "levels_at": 0.0, "said": {}, "said_at": {}}
+
+
+def ring_at(index: int) -> None:
+    """Put the encoder on entry `index` of the ring."""
+    encoder_ring.place(encoder_ring.ring()[index])
+
+
+def ring_pos():
+    """The index on the ring of the entry the encoder is on, or None."""
+    here = encoder_ring.entry()
+    return None if here is None else encoder_ring.ring().index(here)
 
 
 # Spoken AS IT MOVES: waiting for the movement to settle is laggy, and since the speech engine
@@ -394,39 +407,39 @@ print("\nPRESS AND HOLD IS THE DESK'S MUTE, NOT A RING STEP")
 # edge would name the wrong channel AND leave our ring one step out.
 desk(LAYOUT)                                                 # faders 7/8/9 = Mic 2, Chat, USB 2
 st = fresh_st()
-st["enc_pos"] = 0                                            # sitting on fader 7 (Mic 2)
+ring_at(0)                                            # sitting on fader 7 (Mic 2)
 SPOKEN.clear()
 tap(st, [state_packet("channelOutputMute", 6, True)])        # strip 6 = fader 7 = Mic 2
 check("a hold speaks only the mute", SPOKEN, ["Mic 2 muted"])
-check("and does NOT advance the ring", st["enc_pos"], 0)
+check("and does NOT advance the ring", ring_pos(), 0)
 check("and the desk model holds the mute", desk_model.mutes()[6], True)
 
 # The duration backstop, for a desk that pushes no mute state (the Duo is unobserved here).
 st = fresh_st()
-st["enc_pos"] = 0
+ring_at(0)
 SPOKEN.clear()
 announcer.handle_report(enc_press, st)
-st["enc_down_at"] = time.monotonic() - (announcer._ENC_HOLD_S + 0.05)
+encoder_ring._down_at = time.monotonic() - (encoder_ring.HOLD_S + 0.05)
 announcer.handle_report(enc_release, st)
 check("a long hold with no state pushed is still not a ring step", SPOKEN, [])
-check("ring unmoved by the backstop", st["enc_pos"], 0)
+check("ring unmoved by the backstop", ring_pos(), 0)
 
 # A muted channel quotes the mute, not a level: a healthy percentage on something you cannot hear
 # is worse than no number at all.
 st = fresh_st()
-st["enc_pos"] = 0
+ring_at(0)
 at(rcp_transfer.fader_key(7), "faderLevel", 123, "int")      # 97 percent
 at(rcp_transfer.channel_key(7), "channelOutputMute", True, "bool")
 SPOKEN.clear()
 tap(st)
 check("the ring says muted instead of the level", SPOKEN, ["Chat, muted"])
-check("and the ring did advance, because this was a short press", st["enc_pos"], 1)
+check("and the ring did advance, because this was a short press", ring_pos(), 1)
 
 # Unmuting restores the level.
 SPOKEN.clear()
 announcer.handle_report(state_packet("channelOutputMute", 7, False), st)
 check("the unmute is announced", SPOKEN, ["Chat unmuted"])
-st["enc_pos"] = 0
+ring_at(0)
 SPOKEN.clear()
 tap(st)
 check("and the level is quoted again", SPOKEN, ["Chat 97 percent"])
@@ -465,7 +478,7 @@ def enccolour_packet(value: int) -> bytes:
 
 
 # THE DELTA HAS TO SURVIVE THE DECODER. Pin the value itself, not just the behaviour built on it: a
-# decoder that loses it turns every turn into a delta of 0, which announcer._at_limit reads as "do not
+# decoder that loses it turns every turn into a delta of 0, which encoder_ring.at_limit reads as "do not
 # know" and lets through, so the at-limit checks further down would pass while proving nothing.
 check("a clockwise click decodes as +1", rcp_read.parse_push(encsig_packet(1))[2][0][0], 1)
 check("and an anticlockwise click as -1", rcp_read.parse_push(encsig_packet(-1))[2][0][0], -1)
@@ -490,6 +503,7 @@ st = fresh_st()
 desk(LAYOUT)
 select(5)                              # strip 5 = SMART pads
 st["enc_turn_at"] = time.monotonic() - (announcer._ENC_DEAD_S + 0.05)
+st["enc_turn_sel"] = 5
 SPOKEN.clear()
 announcer.flush_pending(st)
 check("it names the channel holding the encoder", SPOKEN[0].startswith("SMART pads selected"), True)
@@ -504,33 +518,46 @@ st = fresh_st()
 desk(LAYOUT)
 select(0)                              # strip 0 = Mic 1
 st["enc_turn_at"] = time.monotonic() - (announcer._ENC_DEAD_S + 0.05)
+st["enc_turn_sel"] = 0
 SPOKEN.clear()
 announcer.flush_pending(st)
 check("a selected MIC is described by its gain", SPOKEN[0].startswith("Mic 1 selected"), True)
 check("and is never told it has nothing to adjust", "nothing" in SPOKEN[0].lower(), False)
 
+# encoder_home's put-back selects Mic 1 for a moment: a dead turn made with nothing selected is
+# not a channel holding the encoder, whatever the selection reads by the time the wait ends.
+st = fresh_st()
+select(-1)
+announcer.handle_report(encsig_packet(1), st)
+select(0)
+st["enc_turn_at"] = time.monotonic() - (announcer._ENC_DEAD_S + 0.05)
+SPOKEN.clear()
+announcer.flush_pending(st)
+check("a put-back's selection does not speak for a dead turn", SPOKEN, [])
+select(-1)
+
 # AN ENCODER PRESS DOES NOT TAKE THE ENCODER BACK OFF A SELECTED CHANNEL: systemChannelSelected
 # stays at 0 across presses. Advancing our ring here would announce USB 1
-# and then Chat while the desk never leaves Mic 1, and leave enc_pos pointing at an entry the
-# encoder is not on - the same value announcer._at_limit reads to decide "is this against a stop".
+# and then Chat while the desk never leaves Mic 1, and leave the ring position on an entry the
+# encoder is not on - the same position encoder_ring.at_limit reads to decide "is this against a stop".
 st = fresh_st()
 desk(LAYOUT)
 select(0)
-st["enc_pos"] = 1
+ring_at(1)
 SPOKEN.clear()
 announcer.handle_report(press_packet("encoderPressed", True), st)
 announcer.handle_report(press_packet("encoderPressed", False), st)
-check("the ring does NOT advance while a channel is selected", st["enc_pos"], 1)
+check("the ring does NOT advance while a channel is selected", ring_pos(), 1)
 check("and the press says what the encoder is still on", SPOKEN, ["Mic 1 selected. Encoder sets its gain"])
 
 # With nothing selected it walks the ring exactly as before.
 st = fresh_st()
 select(-1)
-st["enc_pos"] = 0
+ring_at(0)
 SPOKEN.clear()
 announcer.handle_report(press_packet("encoderPressed", True), st)
 announcer.handle_report(press_packet("encoderPressed", False), st)
-check("but it still advances when nothing is selected", st["enc_pos"], 1)
+check("but it still advances when nothing is selected", ring_pos(), 1)
 
 st = fresh_st()
 SPOKEN.clear()
@@ -574,7 +601,7 @@ check("before we know where we are, it just says Select", SPOKEN, ["Select"])
 
 # A real turn on fader 8 (Chat) at 123/127 seats the ring, and the desk model holds the level.
 announcer.handle_report(fader_level_packet(7, 123), st)
-check("the movement seats the ring", st["enc_pos"], 1)
+check("the movement seats the ring", ring_pos(), 1)
 check("and the level is held", round(desk_model.fader_level(7), 4), round(123 / 127, 4))
 
 SPOKEN.clear()
@@ -589,22 +616,22 @@ check("then round to fader 7, named from the layout", SPOKEN, ["Mic 2 0 percent"
 # With no level known it names the target and says NOTHING about the level, rather than inventing
 # a zero - the level only appears once the desk has been read.
 desk(LAYOUT, without=("faderLevel",))
-check("a level never read is not invented", announcer._ring_phrase(fresh_st(), 2),
+check("a level never read is not invented", announcer._ring_phrase(encoder_ring.ring()[2]),
       "USB 2 (Secondary)")
 desk(LAYOUT)
 
 # Levels it already knows are spoken with the value.
 at(rcp_transfer.OUTPUT, "outputMonLevel", 0.52, "float")
-st["enc_pos"] = 1
+ring_at(1)
 SPOKEN.clear()
 tap(st)
 tap(st)
 check("a known level is included", SPOKEN[-1], "Monitor level 52 percent")
 
 # A WRONG prediction self-corrects: the real movement re-seats us.
-st["enc_pos"] = 0
+ring_at(0)
 announcer.handle_report(fader_level_packet(8, 64), st)     # actually fader 9 moved
-check("a real movement overrides the guess", st["enc_pos"], 2)
+check("a real movement overrides the guess", ring_pos(), 2)
 
 print("\nTHE RING QUOTES THE DESK MODEL, AND THE ENDS OF THE RANGE ARE NOT 'NOT LINKED'")
 # Treating 0 as absent would announce "not linked" when it is simply the floor.
@@ -615,14 +642,14 @@ SPOKEN.clear()
 # A level THIS APP writes reaches the ring through the desk model, as the send layer hands it on.
 rcp_hid.note_written(rcp_transfer.build_fader_level(addr(rcp_transfer.fader_key(6)), 57))
 check("our own fader write says nothing", SPOKEN, [])
-st["enc_pos"] = 3                                                 # monitor; next press wraps to 7
+ring_at(3)                                                 # monitor; next press wraps to 7
 tap(st)
 check("and the next press quotes the level it set", SPOKEN, ["Mic 2 45 percent"])
 
 # Turning down at zero: nothing moves, and that is a floor, not an unbound encoder. The desk pushes
 # nothing for it, so the entry and its level are said, once for a spin.
 st = fresh_st()
-st["enc_pos"] = 0
+ring_at(0)
 at(rcp_transfer.fader_key(6), "faderLevel", 0, "int")
 SPOKEN.clear()
 announcer.handle_report(encsig_packet(-1), st)
@@ -653,7 +680,7 @@ check("an upward turn at 0 is still watched", st.get("enc_turn_at") is not None,
 
 # Same at the top of the range.
 st = fresh_st()
-st["enc_pos"] = 1
+ring_at(1)
 at(rcp_transfer.fader_key(7), "faderLevel", 127, "int")
 SPOKEN.clear()
 announcer.handle_report(encsig_packet(1), st)
@@ -662,7 +689,7 @@ check("an upward turn at maximum is not a dead turn", st.get("enc_turn_at"), Non
 # With no level known we cannot tell, so we keep watching rather than guess.
 desk_model._reset()
 st = fresh_st()
-st["enc_pos"] = 2
+ring_at(2)
 announcer.handle_report(encsig_packet(-1), st)
 check("unknown level means we still watch", st.get("enc_turn_at") is not None, True)
 
@@ -845,7 +872,7 @@ for strip in (1, 6):
 check("the writes reach the naming layout", channels.last_known_strip_vector(), NEW_LAYOUT)
 check("so fader 7 now names USB 1", announcer._fader_label(6), "USB 1 (Main Stereo)")
 at(rcp_transfer.fader_key(6), "faderLevel", 64, "int")
-check("and an encoder PRESS says so too", announcer._ring_phrase(fresh_st(), 0),
+check("and an encoder PRESS says so too", announcer._ring_phrase(encoder_ring.ring()[0]),
       "USB 1 (Main Stereo) 50 percent")
 # MUTE / SOLO and the channel button name the strip through the SAME lookup, so a stale layout
 # mis-names all four paths at once.
@@ -916,10 +943,10 @@ with patched((rcp_transfer, {"send_record": sent}), (announcer, {"live_state": N
         check("the announcer does NOT speak our own write (the UI already did)", SPOKEN, [])
         check("but the desk model holds it, keyed by STRIP", desk_model.mutes()[6], True)
         check("so an encoder press quotes the mute, not a stale 90 percent",
-              announcer._ring_phrase(st, 0), "Mic 2, muted")
+              announcer._ring_phrase(encoder_ring.ring()[0]), "Mic 2, muted")
         mute_solo.action_set_channel_mute("Mic2", False)
         check("unmuting clears it again", desk_model.mutes()[6], False)
-        check("and the ring goes back to the level", announcer._ring_phrase(st, 0), "Mic 2 90 percent")
+        check("and the ring goes back to the level", announcer._ring_phrase(encoder_ring.ring()[0]), "Mic 2 90 percent")
         announcer.live_state = None
         check_true("a mute with the announcer OFF works the same",
                    mute_solo.action_set_channel_mute("Mic2", True).get("ok"))

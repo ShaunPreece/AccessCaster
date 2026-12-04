@@ -25,6 +25,7 @@ import desk_live
 import desk_model
 import devices
 import diagnostics
+import encoder_ring
 import rcp_read
 import rcp_transfer
 import recorder
@@ -128,24 +129,6 @@ def _tone(name: str) -> bool:
     return False if _desk_speech_held() else speech.tone(name)
 
 
-# PRESS AND HOLD ON THE ENCODER TOGGLES THE MUTE OF WHAT THE ENCODER IS ON: a virtual fader's
-# channel (`channelOutputMute`), or the monitor speakers (`outputMonMute`). With a channel button
-# holding the encoder, a hold mutes nothing. Measured: a short press runs about 200 to 475 ms
-# down-to-up and mutes nothing; a hold pushes the mute about 750 ms after the press edge, WHILE
-# STILL HELD, and the desk does not advance its encoder ring. RODE's user guide documents
-# press-and-hold only on the REC button.
-#
-# Two consequences, both of which this handling exists for:
-#  1. ANNOUNCING THE NEXT RING POSITION ON THE PRESS EDGE IS WRONG ON A HOLD: you hear the next
-#     target named and then the previous one announced as muted, and our ring position silently
-#     desyncs from the desk's, so every later prediction is one out until a real movement re-seats
-#     it. So we wait for the RELEASE edge, which the desk does push, and only advance on a short
-#     press.
-#  2. What tells the two apart is the mute push itself, not a stopwatch: either mute arriving
-#     between our press and release means the desk took the gesture. The duration below is
-#     only a backstop for a desk that pushes no state (the Duo is unobserved here), set well clear of
-#     both measurements.
-_ENC_HOLD_S = 0.9
 # How long to wait for the STATE push after a press edge before falling back to the generic word.
 # The measured gap is about 70 ms; this is deliberately generous. The fallback keeps the
 # announcer device-agnostic: a desk that pushes no state still says "Mute" / "Solo".
@@ -209,30 +192,6 @@ def starts_on() -> bool:
 _SETTLE_S = 0.12       # a safety net: guarantees the closing value is spoken
 _LEVEL_GAP_S = 0.10    # minimum spacing between spoken level updates while moving
 _RUN_S = 1.5           # within this of the last update on the same target, say just the number
-# WHAT THE ENCODER PRESS SELECTS, tracked by us because the desk never says.
-#
-# We DO see every press, so since the press CYCLES through a fixed order we keep our own position in
-# that order and say what has just been selected BEFORE it is turned - which matters, because the
-# first click already moves the value by 1/127.
-#
-# On a Pro II, pressing walks fader 7 -> fader 8 -> fader 9 -> monitor level -> round again, i.e.
-# exactly the things with no physical fader. Selectors: faderLevel 0x04 + fader index (7 -> 0x0a,
-# 8 -> 0x0b, 9 -> 0x0c), outputMonLevel 0x0d.
-#
-# We never TRUST the prediction blindly: the first movement reports the real target, which re-seats
-# our position, so a wrong guess self-corrects and costs one spoken phrase.
-#
-# DEVICE-AWARE: the ring is the faders with NO physical pot, then the monitor,
-# so it is derived from devices.FaderSpec rather than hardcoded. Pro II (physical 6, count 9) yields
-# exactly the observed ring - faders 7/8/9 then monitor - byte for byte. The Duo (physical 4, count 9)
-# yields faders 5-9 then monitor, which is the same RULE but an UNOBSERVED order on that desk; a wrong
-# guess costs one spoken phrase because the first real movement re-seats us (see _ring_place).
-
-
-def _encoder_ring() -> tuple:
-    """The encoder's press-cycle order for the CONNECTED desk: virtual faders, then monitor level."""
-    spec = devices.get_active_device().fader
-    return tuple(("fader", i) for i in range(spec.physical, spec.count)) + (("monitor", 0),)
 
 
 # The headphone pots. Each POT node under PHYSICALINTERFACE[0] publishes its OWN potMin and potMax
@@ -260,6 +219,7 @@ def handle_report(b: bytes, st: dict) -> None:
     push = desk_live.decode(b)
     if push is not None:
         was = desk_model.apply_push(push.path, push.name, push.value, push.kind)
+        encoder_ring.apply_push(push.name, push.key, push.value, push.kind, was)
         handle_push(push._replace(was=was), st)
 
 
@@ -326,14 +286,17 @@ def handle_push(push, st: dict) -> None:
         # spin (_ENC_STOP_SPIN_S).
         if levels_on:
             delta = val[0][0] if kind == "pair" and val and val[0][1] == "int" else 0
-            if _at_limit(st, delta) and desk_model.selected_channel() == -1:
+            if encoder_ring.at_limit(delta) and desk_model.selected_channel() == -1:
                 st["enc_turn_at"] = None
                 now = time.monotonic()
                 if now - st.get("enc_stop_at", 0.0) > _ENC_STOP_SPIN_S:
-                    _say(_ring_phrase(st, st["enc_pos"]))
+                    _say(_ring_phrase(encoder_ring.entry()))
                 st["enc_stop_at"] = now
             else:
                 st["enc_turn_at"] = time.monotonic()
+                # The selection the turn was made under: a put-back by `encoder_home` selects a
+                # strip for a moment, which must not read as a channel holding this turn.
+                st["enc_turn_sel"] = desk_model.selected_channel()
         return
     if name == "systemChannelSelected":
         # -1 = nothing selected, and the encoder is back on the levels ring. Anything else is a STRIP
@@ -364,26 +327,16 @@ def handle_push(push, st: dict) -> None:
                 _say(f"{desk_labels.range_words(f'{ival} d B', ival, lo, hi)}, {who}")
         return
     if name == "faderLevel":
-        # The VIRTUAL fader level, 0-127. This is the encoder's own report of
-        # what it just moved, and its address names the FADER directly
-        # (PHYSICALINTERFACE.FADER[index]), so it is the cleanest signal for re-seating the
-        # ring - the cross-point pushes that follow say the same thing by source.
-        idx = node[3] if node and node[:3] == ("PHYSICALINTERFACE", 0, "FADER") else -1
-        if ival is not None and 0 <= idx < 16:
-            _ring_place(st, "fader", idx)
+        # A virtual fader's own level: `encoder_ring` follows it, and the cross-point pushes that
+        # come with it are what is spoken.
         return
     if name == "outputMonLevel":
         if levels_on and fval is not None:
-            _ring_place(st, "monitor", 0)
             _note_level(st, "monitor", 0, fval)
         return
     if name in change_words.OUTPUT_MUTES:
         if bval is None or bval == was:
             return
-        if st.get("enc_down_at"):
-            st["enc_hold"] = True
-            if name == "outputMonMute":
-                _ring_place(st, "monitor", 0)
         if is_self_echo(("output_mute", name)):
             return
         if not (mute_tones and _tone("muted" if bval else "unmuted")):
@@ -417,15 +370,6 @@ def handle_push(push, st: dict) -> None:
         if time.monotonic() < _mixer_quiet_until:
             return
         if what == "mute":
-            # A mute landing mid-press is what identifies the gesture as the desk's press-and-hold
-            # rather than a selection change.
-            if st.get("enc_down_at"):
-                st["enc_hold"] = True
-                # A hold mutes the ring target only while no channel button holds the encoder;
-                # with one, the mute is encoder_hold's, of the selected channel.
-                selected = desk_model.selected_channel()
-                if selected is None or selected < 0:
-                    _ring_place(st, "fader", strip)
             # A TONE IF THEY HAVE ASKED FOR ONE, and the sentence if the tone cannot be played. Mute
             # is the announcement that arrives too late as words: you press it mid-sentence, and by
             # the time "Mic 2 muted" has been said the moment has gone. The cue does not name the
@@ -443,42 +387,20 @@ def handle_push(push, st: dict) -> None:
     if name == "soloPressed" and bval is True:
         st["pending"], st["at"] = "Solo", time.monotonic()
         return
-    if name == "encoderPressed" and bval is True:
-        # Say NOTHING yet. A short press advances the ring; a hold mutes instead and leaves the
-        # selection alone (see _ENC_HOLD_S), and at the press edge we cannot yet tell which this
-        # is. The cost is announcing on release, about 400 ms later on a measured press, which is
-        # far cheaper than naming the wrong channel and desyncing the ring.
-        st["enc_down_at"], st["enc_hold"] = time.monotonic(), False
-        return
     if name == "encoderPressed" and bval is False:
-        down_at = st.get("enc_down_at")
-        held = bool(st.get("enc_hold")) or (
-            down_at is not None and (time.monotonic() - down_at) >= _ENC_HOLD_S)
-        st["enc_down_at"], st["enc_hold"] = None, False
-        if held:
-            return          # the desk muted; that announcement already named the channel
-        # A CHANNEL BUTTON HOLDS THE ENCODER, AND AN ENCODER PRESS DOES NOT TAKE IT BACK. With
-        # `systemChannelSelected` at 0, encoder presses leave it at 0, and only the channel button
-        # pressed again returns it to -1. Advancing the ring here announces USB 1
-        # and then Chat while the desk has never left Mic 1 - and worse than the wrong words, it
-        # leaves `enc_pos` pointing at a ring entry the encoder is not on, which is the same value
-        # `_at_limit` reads to decide whether a turn is against a stop. Say what the encoder is
-        # still on, and leave the ring position alone.
-        sel_now = desk_model.selected_channel()
-        if sel_now is not None and sel_now >= 0:
-            _say(_selected_phrase(sel_now))
+        # Spoken on the release, because only then is a hold (the desk's mute, already spoken) told
+        # apart from a short press, which moves the encoder along its ring (`encoder_ring`).
+        outcome = encoder_ring.last_press()
+        if outcome == encoder_ring.HELD:
             return
-        # A short press advances the fixed ring (_encoder_ring), so once we know where we are we
-        # can say WHAT was just selected and where it sits - before a click moves it. Until the first
-        # movement seats us, all we can honestly say is "Select". A release with no press behind it
-        # (the announcer started mid-press) counts as a short press: a possibly-wrong name
-        # self-corrects, silence just leaves you guessing.
-        pos = st.get("enc_pos")
-        if pos is None:
-            _say("Select")
+        sel_now = desk_model.selected_channel()
+        if outcome == encoder_ring.SELECTED and sel_now is not None and sel_now >= 0:
+            # A channel button holds the encoder, and a press does not release it.
+            _say(_selected_phrase(sel_now))
+        elif outcome == encoder_ring.ADVANCED:
+            _say(_ring_phrase(encoder_ring.entry()))
         else:
-            st["enc_pos"] = (pos + 1) % len(_encoder_ring())
-            _say(_ring_phrase(st, st["enc_pos"]))
+            _say("Select")
         return
     _note_change(st, push)
 
@@ -605,20 +527,6 @@ def _selected_phrase(strip_idx: int) -> str:
     return f"{who} selected. Nothing here for the encoder to adjust"
 
 
-def _at_limit(st: dict, delta: int) -> bool:
-    """Would a turn in this direction do nothing because we are already at the end of the range?
-
-    Only ever suppresses the "not linked" message when the level is known to be against a stop."""
-    pos = st.get("enc_pos")
-    if pos is None or not delta:
-        return False
-    ring = _encoder_ring()
-    lvl = _ring_level(*ring[pos % len(ring)])
-    if lvl is None:
-        return False
-    return (delta < 0 and lvl <= 0.001) or (delta > 0 and lvl >= 0.999)
-
-
 def _moved_phrase(kind: str, source: int, level: float, short: bool = False) -> str:
     """A level that just MOVED. `source` is a SOURCE CODE, never a fader index.
 
@@ -641,39 +549,24 @@ def _fader_label(fader_idx: int) -> str:
     return f"Fader {fader_idx + 1}"
 
 
-def _ring_level(kind: str, idx: int):
-    """Where a ring entry sits, 0 to 1, from the desk model, or None when it is not known."""
-    return desk_model.monitor_level() if kind == "monitor" else desk_model.fader_level(idx)
-
-
-def _ring_phrase(st: dict, pos: int) -> str:
+def _ring_phrase(entry: tuple) -> str:
     """What to say the moment the encoder is pressed: the thing now selected and, when we know it,
     where it currently sits. The level comes from the desk model, so it costs no device read and no
     turning.
 
     THIS SIDE WORKS IN FADER INDICES, because that is what the encoder cycles through. `_moved_phrase`
     works in SOURCE CODES. Keep them straight."""
-    ring = _encoder_ring()
-    kind, idx = ring[pos % len(ring)]
+    kind, idx = entry
     name = "Monitor level" if kind == "monitor" else _fader_label(idx)
     # A muted channel's level is not the useful fact about it, and quoting a healthy-sounding
     # percentage for something you cannot hear is actively misleading. Say the mute instead. Fader
     # index and strip index are the same space here: both index the channelInputSource vector.
     if kind == "fader" and desk_model.mutes().get(idx):
         return f"{name}, muted"
-    lvl = _ring_level(kind, idx)
+    lvl = encoder_ring.level(entry)
     if lvl is None:
         return name
     return change_words.level_words(name, lvl, name_first=True)
-
-
-def _ring_place(st: dict, kind: str, idx: int) -> None:
-    """Set our ring position to (kind, idx) when it is on the ring. A real movement, or an encoder
-    hold's mute, says where the encoder is, which is what makes a wrong prediction self-correcting."""
-    for i, entry in enumerate(_encoder_ring()):
-        if entry == (kind, idx):
-            st["enc_pos"] = i
-            return
 
 
 def _note_level(st: dict, kind: str, source: int, level: float) -> None:
@@ -732,7 +625,7 @@ def flush_pending(st: dict) -> None:
             # The way out is the channel button, which TOGGLES (systemChannelSelected 0, then -1 on
             # the second press).
             sel = desk_model.selected_channel()
-            if sel is not None and sel >= 0:
+            if sel is not None and sel >= 0 and st.get("enc_turn_sel") == sel:
                 _say(_selected_phrase(sel)
                          + ". Press its channel button again for the fader and monitor levels")
 
@@ -912,8 +805,7 @@ def _loop(gen: int | None = None, greeting: str = GREETING_ON) -> None:
 
     if not current():
         return                        # superseded before it started; the newer loop greets
-    st = {"pending": None, "at": 0.0, "levels": {}, "levels_at": 0.0, "enc_pos": None,
-          "enc_down_at": None, "enc_hold": False, "said": {}}
+    st = {"pending": None, "at": 0.0, "levels": {}, "levels_at": 0.0, "said": {}}
     # NO DESK YET IS NOT A FAILURE: the app can start before the desk is switched on, and the
     # subscription below hears it arrive. The greeting is said now, so a start at sign-in is still
     # heard, and the desk's arrival is said and seeded when it comes.

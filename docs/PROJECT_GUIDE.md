@@ -2927,7 +2927,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
       encoderSignal | 00 | 01 0b 08 | 01 05 01 <int32 LE> | 01 ...    +1 clockwise, -1 anti
 
   `parse_push` returns it as a list of (value, kind) pairs. Read it as anything else and every turn
-  has a delta of 0, which `announcer._at_limit` treats as "do not know", so turning past 100% reads
+  has a delta of 0, which `encoder_ring.at_limit` treats as "do not know", so turning past 100% reads
   as a dead turn. `test_announcer` builds the real composite and pins the delta.
   The desk publishes eight composites: `encoderSignal`, `mixLinkRequest`, `mixUnlinkRequest`,
   `padRecordClear`, `padRecordMemoryFull`, `padRecordStateRequest`, `playerJumpToSample`,
@@ -2936,16 +2936,27 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 - **THE CHANNEL BUTTON TOGGLES, AND THE ENCODER PRESS DOES NOT RELEASE IT.** Measured 4th September
   2026: `systemChannelSelected` went to 0 on the
   press, stayed at 0 across two encoder presses, and returned to -1 only on a second press of the
-  same channel button. So while a channel is selected the announcer must NOT advance its ring - doing
-  so announced USB 1 and then Chat while the desk had never left Mic 1, and left `enc_pos` pointing
-  at an entry `announcer._at_limit` then read.
+  same channel button. So while a channel is selected `encoder_ring` must NOT advance the ring - doing
+  so announced USB 1 and then Chat while the desk had never left Mic 1, and left the position on an
+  entry `encoder_ring.at_limit` then read.
+
+- **ONE RING POSITION, IN `encoder_ring`.** The announcer and `encoder_home` both read it, and
+  `desk_live` applies each push to it straight after the desk model, before any subscriber hears the
+  push, so it is current whether or not announcements are on. Two copies drifted: the put-back's
+  copy lost the entry whenever a fader's cross-point arrived before its `faderLevel`, so it took a
+  turn against a stop for a dead encoder and pressed Mic 1 twice in the middle of the turning.
 
 - **THE ENCODER'S KNOWN POSITION IS A DOUBLE PRESS, AND -1 ALONE IS NOT ONE.** The touchscreen can
   hold the encoder on a target with `systemChannelSelected` already -1 (it was turning Mic 1's gain,
   Pro II, 4th November 2026), so writing -1 changes nothing. Writing 0 and then -1, a channel button
-  pressed twice, put it on the virtual faders and monitor: the next turn moved the monitor level.
-  That is `faders.action_reset_encoder`, which `encoder_home` runs on a dead turn with no channel
-  selected, whatever announcements are on, and says nothing: the next turn works. It is not a
+  pressed twice, put it on the virtual faders and monitor: the next turn moved the monitor level,
+  every time, including from a virtual fader (Pro II, 4th December 2026), so `encoder_ring` puts a
+  released channel button on the monitor. That is `faders.action_reset_encoder`, which
+  `encoder_home` runs whenever the desk connects and on a dead turn, never with a channel selected,
+  whatever announcements are on, and says nothing. The only dead encoder seen was the first turn
+  after the app started (twice, 4th December 2026); 50 minutes idle did not do it. Between the two
+  writes the encoder turns Mic 1's gain, so the second follows the desk's push of the first (about
+  0.1 s) and never a fixed wait. It is not a
   shortcut: telling someone a key exists is no better than telling them to press the channel button
   twice. The strip is selected, never turned, so no gain moves.
   **AN INJECTED `encoderSignal` TURN MOVES WHATEVER THE TOUCHSCREEN HAS SELECTED**, Mic 1's gain
@@ -2957,9 +2968,9 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   channel button holding the encoder, a hold of three seconds mutes nothing (Pro II,
   3rd November 2026), so `encoder_hold` does that one itself: it toggles the selected strip's mute
   and speaks it with `announcer.announce_mute`. No echo of that write reaches the announcer, so it
-  cannot rely on one (Pro II, 3rd November 2026). The announcer speaks both mutes (`change_words.OUTPUT_MUTES` for the monitor), counts
-  either one during a press as a hold, and seats its ring position from it (`_ring_place`): a hold
-  moves no level, so without that a hold straight after a restart leaves the next press saying only
+  cannot rely on one (Pro II, 3rd November 2026). The announcer speaks both mutes
+  (`change_words.OUTPUT_MUTES` for the monitor); `encoder_ring` counts either one during a press as
+  a hold, and places the ring position from it: a hold moves no level, so without that a hold straight after a restart leaves the next press saying only
   "Select".
 
 - **SAY WHAT A CHANNEL HAS, NEVER WHAT IT LACKS**, in the dead-turn message as well as the selection
