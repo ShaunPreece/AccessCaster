@@ -56,6 +56,11 @@ HISTORY = [
          "On firmware older than AccessCaster has been tested with, a routing read that fails now "
          "says it is the firmware, not that a phone caller is connected, and the firmware warning "
          "says how to update the desk."),
+        ("Output mixes keep following their faders",
+         "A source whose fader sat at the bottom, or one step above it, could be saved in a mix "
+         "scheme or profile as a fixed level, and restoring it then stopped that source following "
+         "its fader in that output. It now stays linked. Thanks to Sander, who found and fixed "
+         "it."),
     ]),
 
     ("3.4.0", [
