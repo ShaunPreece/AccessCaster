@@ -34,11 +34,30 @@ the change.
 """
 from __future__ import annotations
 
-__version__ = "3.4.0"
+__version__ = "3.4.1"
 
 # (version, [(heading, body), ...]). Each entry is a heading and one paragraph in the release
 # notes, in order.
 HISTORY = [
+    ("3.4.1", [
+        ("The encoder no longer goes dead",
+         "If the encoder stopped moving anything, AccessCaster puts it back on the virtual faders "
+         "and the monitor level. Before, this was skipped whenever any of those levels sat at 0 or "
+         "full, so the encoder could stay dead. It is also put back when the desk connects."),
+        ("Turning the encoder against a stop",
+         "At 0 or full the desk says nothing when you keep turning, so a working encoder sounded "
+         "dead. AccessCaster now says which level the encoder is on and where it sits, once per "
+         "turn."),
+        ("A second computer on USB 2",
+         "With only the desk's USB 2 socket connected to this computer, AccessCaster now says the "
+         "desk is connected for audio only, in the window title, at start-up and on the Device "
+         "page. Before, it said no desk was connected, or called it a fault."),
+        ("Older desk firmware",
+         "On firmware older than AccessCaster has been tested with, a routing read that fails now "
+         "says it is the firmware, not that a phone caller is connected, and the firmware warning "
+         "says how to update the desk."),
+    ]),
+
     ("3.4.0", [
         ("Linked stereo pairs have their own channel",
          "When you link two mics into a stereo pair on the Faders page, the pair now has its own "
