@@ -811,9 +811,7 @@ def send_create_full(pre, mid, file_copy_fn, post, delay=0.06,
     deadlocks and the create never commits. So: short settle, send the commit, drain opportunistically.
     """
     _require_pad_write()   # backstop: no create HID write on a device lacking the pad_write cap
-    iface = t.find_control_interface()
-    if iface is None:
-        raise RuntimeError("no control interface (close the RODE app)")
+    iface = rcp_hid.require_control_interface()
     dev = rcp_hid.open_handle(iface, "pad create")
     n = 0
     saw = False
@@ -880,9 +878,7 @@ def clear_pad(position: int, debug: bool = False) -> str:
     which removes exactly that one record. Cursor method for position 0, position method for >=1.
     """
     _require_pad_write()   # backstop: no clear HID write on a device lacking the pad_write cap
-    iface = t.find_control_interface()
-    if iface is None:
-        raise RuntimeError("no control interface (close the RODE app)")
+    iface = rcp_hid.require_control_interface()
 
     # NO remountPadStorage, so no volume mount or toast. Leaving transfer mode completes the clear.
     with _transfer_mode(1.0):
@@ -1808,9 +1804,7 @@ def _delete_effect_object(index: int) -> None:
     select-begin) aimed at the effects node, inside transfer mode. Only for a DETACHED or PARTIAL
     object at the END of the list; the caller checks both."""
     _require_pad_write()
-    iface = t.find_control_interface()
-    if iface is None:
-        raise RuntimeError("no control interface (close the RODE app)")
+    iface = rcp_hid.require_control_interface()
     with _transfer_mode(1.0):
         dev = rcp_hid.open_handle(iface, "effect object delete")
         try:
@@ -2355,9 +2349,7 @@ def unlatch_pad(position: int) -> None:
 def _set_pad_active(position: int, on: bool) -> None:
     """Send one bare `padActive` at `position`, after draining what the desk has queued."""
     _require_pad_write()
-    iface = t.find_control_interface()
-    if iface is None:
-        raise RuntimeError("no control interface (close the RODE app)")
+    iface = rcp_hid.require_control_interface()
     label = "pad engage" if on else "pad unlatch"
     dev = rcp_hid.open_handle(iface, label)
     try:

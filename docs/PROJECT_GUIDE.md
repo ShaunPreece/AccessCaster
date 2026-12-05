@@ -84,7 +84,8 @@ Two traps worth knowing before you start:
   read returns nothing. That presents as the app having frozen, and it cost us an hour.
 - The desk has two USB ports and this protocol works over exactly ONE of them, the port nearest the
   power inlet. Audio still works on the other, so "the cable is in" is not the same as "the control
-  channel is there". Our app detects this state and names it, rather than reporting a connection.
+  channel is there". Our app names this state as "audio only" (`rcp_hid.audio_only_name`), not as
+  a fault: a second computer on the other port is a normal setup.
 
 ## The control protocol, in brief
 
@@ -725,8 +726,8 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   announcing the same arrival. The tidy and the follow-up still run.
 - **A WRITE THAT RECONFIGURES USB AUDIO MUST WAIT FOR THE DESK TO COME BACK, OR THE WRITES BEHIND
   IT ARE LOST.** The desk is off the bus about 60 ms after `outputMultiMode` lands and back 1.7 to
-  2.5 s later, so anything sent in between goes nowhere and is reported as "no control interface",
-  which reads to the user as their desk being unplugged. Measured on a profile restore carrying
+  2.5 s later, so anything sent in between goes nowhere and is reported as no desk found, which
+  reads to the user as their desk being unplugged. Measured on a profile restore carrying
   `usb_expanded`: 480 settings applied and **27 silently lost**, among them both headphone types
   and the whole Compellor set; with the wait, 507 applied and none lost.
   `rcp_transfer.set_usb_multitrack_mode` therefore ends in `rcp_hid.wait_for_reenumeration`, and

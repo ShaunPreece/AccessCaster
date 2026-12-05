@@ -357,6 +357,9 @@ def overview(fresh: bool = True) -> dict:
     try:
         with desk_access.hid_lock:
             blob = rcp_read.read_model_stable() if fresh else desk_access.desk_now()
+    except rcp_hid.NoDesk as exc:
+        return {"ok": False, "device_name": exc.audio_only or dev.name, "message": str(exc),
+                "audio_only": exc.audio_only}
     except Exception as exc:
         return {"ok": False, "device_name": dev.name,
                 "message": f"Could not read the desk: {exc}"}
@@ -466,42 +469,18 @@ def read_status() -> dict:
         found = rcp_hid.refresh_interfaces()
         interfaces = [i.describe() for i in found]
         iface = rcp_hid.find_control_interface()
-        # WHICH KIND OF NOTHING IS IT? The finder returns MI_09 or None and never guesses (see its
-        # docstring), so telling "no desk at all" from "a desk on the wrong port" is done here,
-        # where the answer is a sentence for a person rather than a value for a caller.
-        #
-        # The desk has TWO USB ports and this protocol works over exactly one interface, MI_09,
-        # which is on USB 1, the port nearest the power inlet. USB 2 presents its own device
-        # (PID 0x0026, MI_03) that carries the audio and answers no read: every report-1 command
-        # comes back empty. So a cable in USB 2 alone looks like a connected unit to anyone
-        # watching the lights while the app can do nothing with it, and that state invites a whole
-        # causal theory about the protocol when the real answer is which cable is plugged in.
         if iface is None:
+            # USB 2 alone answers no read (`rcp_hid.audio_only_name`), so it is reported as audio
+            # only, with its interface listed for troubleshooting.
+            half = rcp_hid.audio_only_name()
             others = [i for i in found if i.is_control]
-            if others:
-                device_name = devices.resolve_device(others[0].product_id).name
-                return {
-                    "connected": False,
-                    "device_name": device_name,
-                    "control_interface": others[0].describe(),
-                    "interfaces": interfaces,
-                    "message": (f"The {device_name} is half connected: its audio is here but the "
-                                f"connection AccessCaster controls it over is not. That is almost "
-                                f"always the USB cable in the port nearest the power inlet, which "
-                                f"is the one this app needs. Plug that one back in and everything "
-                                f"comes back straight away."),
-                }
             return {
                 "connected": False,
-                "device_name": None,
-                # NAMING THE PORT IS THE POINT OF THIS MESSAGE. It is what someone setting up for
-                # the first time reads, and a cable in the wrong port produces exactly this and
-                # nothing else to go on.
-                "message": "No RODECaster found. Check it is powered on, and that the USB cable "
-                           "goes into the socket nearest the power inlet. That is the only one "
-                           "this app can control the desk over; the other USB socket carries "
-                           "audio only.",
+                "audio_only": half,
+                "device_name": half,
+                "control_interface": others[0].describe() if half and others else None,
                 "interfaces": interfaces,
+                "message": rcp_hid.no_desk_message(half),
             }
         # The connected desk's own name, which the page's title, brand and About take up.
         device_name = devices.resolve_device(iface.product_id).name

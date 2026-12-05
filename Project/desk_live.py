@@ -12,9 +12,10 @@ so a subscriber that looks at the model sees the value it is being told about.
   - A `Subscription` is the queue alone, for a caller that waits on it itself (`PushListener`, the
     announcer's loop). A `Follower` is a subscription with a thread that hands each event to
     callbacks, for everything else.
-  - The queue carries three kinds of event: `Push`, `Connected` and `Lost`. A subscription made
-    while the desk is open receives a `Connected` first, so "the desk is there" is learned the same
-    way on the first open and on every reopen.
+  - The queue carries four kinds of event: `Push`, `Connected`, `Lost` and `Absent`. A subscription
+    made while the desk is open receives a `Connected` first, and one made while it is absent the
+    current `Absent`, so the desk's state is learned the same way on the first open and on every
+    reopen.
   - A subscription made with `own_writes` also hears what this app writes, as a `Push` marked
     `ours`, because the desk does not push all of them back.
 
@@ -78,9 +79,16 @@ class Lost(NamedTuple):
     error: str
 
 
+class Absent(NamedTuple):
+    """The listener has no desk to open. `audio_only` is the desk's name when its USB 2 half alone
+    is on the bus (`rcp_hid.audio_only_name`), None when no desk is there at all. Sent when an
+    absence starts and again whenever its kind changes."""
+    audio_only: Optional[str]
+
+
 class Subscription:
     """A queue of the events one consumer asked for. `names` is the push names it wants, or None for
-    every push; `Connected` and `Lost` always arrive, and this app's own writes only with
+    every push; `Connected`, `Lost` and `Absent` always arrive, and this app's own writes only with
     `own_writes`."""
 
     def __init__(self, purpose: str, names=None, own_writes: bool = False):
@@ -120,6 +128,8 @@ _start_lock = threading.Lock()
 # The USB serial of the desk the listener has open, "" while it has none. Set before `Connected` is
 # broadcast, so a subscriber told of a connection can ask which desk it is.
 _serial = ""
+# The `Absent` last broadcast, None while the desk is open or before the first look.
+_absent: Optional[Absent] = None
 
 
 def start() -> None:
@@ -168,6 +178,8 @@ def subscribe(purpose: str, names=None, own_writes: bool = False) -> Subscriptio
         _subscribers.append(sub)
         if _connected.is_set():
             sub._put(Connected(None))
+        elif _absent is not None:
+            sub._put(_absent)
     start()
     return sub
 
@@ -179,10 +191,14 @@ def _unregister(sub: Subscription) -> None:
 
 
 def _broadcast(event) -> None:
+    global _absent
     with _lock:
         if isinstance(event, Connected):
+            _absent = None
             _connected.set()
             desk_model.set_connected(True)
+        elif isinstance(event, Absent):
+            _absent = event
         elif isinstance(event, Lost):
             _connected.clear()
             desk_model.set_connected(False)
@@ -243,6 +259,10 @@ def _run() -> None:
                 if not absent:
                     diagnostics.event("device.absent", "no control interface to listen on")
                     absent = True
+                # From the scan just made, so it costs no second enumeration.
+                half = rcp_hid.audio_only_name()
+                if _absent is None or _absent.audio_only != half:
+                    _broadcast(Absent(half))
             else:
                 absent = False
                 try:
@@ -294,18 +314,19 @@ class Follower:
     """A subscription whose events are handed to callbacks on a thread of its own.
 
     `on_push(push)` for each push named in `names` (and each of this app's own writes of them, with
-    `own_writes`), `on_connected(gap)` and `on_lost()` as the
+    `own_writes`), `on_connected(gap)`, `on_lost()` and `on_absent(audio_only)` as the
     events arrive, and `on_tick()` at least every `tick_s` seconds, for a consumer that times
     something between pushes. A callback that raises costs that one event, never the thread."""
 
     def __init__(self, purpose: str, names, on_push=None, on_connected=None, on_lost=None,
-                 on_tick=None, tick_s: float = 0.25, own_writes: bool = False):
+                 on_absent=None, on_tick=None, tick_s: float = 0.25, own_writes: bool = False):
         self.purpose = purpose
         self._names = names
         self._own_writes = own_writes
         self._on_push = on_push
         self._on_connected = on_connected
         self._on_lost = on_lost
+        self._on_absent = on_absent
         self._on_tick = on_tick
         self._tick_s = tick_s
         self._sub: Optional[Subscription] = None
@@ -350,6 +371,9 @@ class Follower:
         elif isinstance(event, Lost):
             if self._on_lost:
                 self._call(self._on_lost)
+        elif isinstance(event, Absent):
+            if self._on_absent:
+                self._call(self._on_absent, event.audio_only)
 
     def _call(self, fn, *args) -> None:
         try:

@@ -19,7 +19,6 @@ import devices  # device model table (matrix shape, channel order) keyed by prod
 import diagnostics  # the app's own account of what it read and how long it took
 import model_tree  # THE parser: the dump is a tree, and this reads it
 import rcp_hid  # write-generation counter, so a write invalidates the cached dump below
-from rcp_hid import find_control_interface
 
 BULK_LEN = 256
 # The dump trigger: report 0x03, payload-len 4, payload ad10a7b0 = "dump full device model".
@@ -213,9 +212,7 @@ def read_model_raw(settle_ms: int = 1500, max_reads: int = 4000) -> bytes:
     a read that ends on silence, trailing frame padding and all, so offsets and recorded baselines
     downstream hold.
     """
-    iface = find_control_interface()
-    if iface is None:
-        raise RuntimeError("no control interface (is the desk connected? close the RODE app)")
+    iface = rcp_hid.require_control_interface()
     dev = rcp_hid.open_handle(iface, "model dump")
     watcher = dump_watcher
     token = watcher.dump_starting() if watcher is not None else None

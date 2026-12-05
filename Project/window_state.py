@@ -13,6 +13,7 @@ import desk_access
 import faders
 import master_outputs
 import output_mixes
+import rcp_hid
 import rcp_read
 
 
@@ -26,6 +27,8 @@ def read() -> dict:
     try:
         with desk_access.hid_lock:
             blob = rcp_read.read_model_stable()
+    except rcp_hid.NoDesk as exc:
+        return {"ok": False, "message": str(exc), "audio_only": exc.audio_only}
     except Exception as exc:
         return {"ok": False, "message": f"Could not read the desk: {exc}"}
     return from_dump(blob)

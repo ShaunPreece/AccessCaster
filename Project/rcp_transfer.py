@@ -602,9 +602,7 @@ def _write_records(records, purpose: str, delay: float = 0.0) -> int:
     """Write `records` on ONE open connection to the control interface, `delay` seconds apart.
     Returns bytes written. Every write to the desk passes through here."""
     write_guard.refuse_in_tests("write to the device")
-    iface = find_control_interface()
-    if iface is None:
-        raise RuntimeError("no control interface (is the desk connected? close the RODE app)")
+    iface = rcp_hid.require_control_interface()
     dev = rcp_hid.open_handle(iface, purpose)
     n = 0
     try:

@@ -55,6 +55,12 @@ NO_DESK_TITLE = f"{APP_TITLE}, no desk connected"
 TREE_HINT = "Right arrow expands a category and Left arrow collapses it."
 
 
+def absent_title(audio_only):
+    """The title while no desk can be controlled: `audio_only` is the desk's name when its USB 2
+    half alone is connected (`rcp_hid.audio_only_name`)."""
+    return f"{APP_TITLE}, {audio_only}, audio only" if audio_only else NO_DESK_TITLE
+
+
 class MainFrame(Speaker, wx.Frame):
     def __init__(self, quit_app):
         # No window exists yet to scale by, so by the primary display.
@@ -202,7 +208,11 @@ class MainFrame(Speaker, wx.Frame):
         if event == "read" and reply.get("ok"):
             name = reply.get("device_name")
             title = f"{APP_TITLE}, {name}" if name else APP_TITLE
-        elif event in ("read", "lost"):
+        elif event == "read":
+            title = absent_title(reply.get("audio_only"))
+        elif event == "absent":
+            title = absent_title(reply)
+        elif event == "lost":
             title = NO_DESK_TITLE
         else:
             return

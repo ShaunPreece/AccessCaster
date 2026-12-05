@@ -63,8 +63,10 @@ class DeskState:
     mix changed, `fn("faders", None)`, `fn("levels", None)` and `fn("master", None)` when those
     changed, `fn("recorder", state)` with each recording state the desk pushes (`recorder.READY`
     and the rest), which it pushes for its own REC button and for a card or drive going in or out,
-    and `fn("lost", None)` when the desk drops off the bus. The recorder is not held here: the
-    Recording section reads it for itself."""
+    `fn("lost", None)` when the desk drops off the bus, and `fn("absent", name)` while there is no
+    desk to control, `name` being the desk's when its USB 2 half alone is connected and None when
+    no desk is (`desk_live.Absent`). The recorder is not held here: the Recording section reads it
+    for itself."""
 
     def __init__(self, owner):
         self.owner = owner
@@ -99,7 +101,9 @@ class DeskState:
             "window", _SHOWN | {"recordState"} | watched,
             on_push=lambda push: wx.CallAfter(self._pushed, push),
             on_connected=self._connected,
-            on_lost=lambda: wx.CallAfter(self._notify, "lost", None), own_writes=True).start()
+            on_lost=lambda: wx.CallAfter(self._notify, "lost", None),
+            on_absent=lambda name: wx.CallAfter(self._notify, "absent", name),
+            own_writes=True).start()
         self.refresh()
 
     def stop(self):
