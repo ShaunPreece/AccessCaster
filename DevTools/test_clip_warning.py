@@ -16,7 +16,8 @@ import clip_warning
 import meters
 from _testkit import check, patched
 
-STREAMS = {"ok": True, "streams": [{"id": "in-main", "name": "Main Stereo", "flow": meters.RECORDING}]}
+STREAMS = {"ok": True, "streams": [{"id": "in-main", "name": "Main Stereo",
+                                    "flow": meters.FLOW_NAMES[meters.CAPTURE]}]}
 
 
 class FakeWatcher:
