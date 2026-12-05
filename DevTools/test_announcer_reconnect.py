@@ -82,10 +82,14 @@ class Rig:
         self.seeded_mode = None   # outputMultiMode a re-seed would read; None = unreadable
         self.tidied = []          # every _tidy_after_standard call, by its `spoken` argument
         self.followed = []        # every _virtual_devices_follow call, as (mode, arrived)
+        self.half = None          # the desk's name while its USB 2 half alone is on the bus
 
     # -- the stubs the loop calls --------------------------------------------
     def find(self, *a, **k):
         return self.iface
+
+    def audio_only(self, *a, **k):
+        return None if self.iface else self.half
 
     def open(self, iface, purpose):
         if iface is not self.iface:
@@ -124,6 +128,7 @@ class Rig:
         self._stack.enter_context(patched(
             (rcp_transfer, {"find_control_interface": self.find}),
             (rcp_hid, {"find_control_interface": self.find, "open_handle": self.open,
+                       "audio_only_name": self.audio_only,
                        "close_handle": lambda dev, purpose="": None}),
             (desk_live, {"RETRY_S": 0.02}),     # the real 0.3 s only paces the retries
             # BOTH FOLLOW-UPS OF A RECONNECT ARE STUBBED: the real ones read the desk and move
@@ -182,6 +187,13 @@ with rig:
           f"{devices.get_active_device().name} connected.")
     check("and seeds the desk model", rig.seeded, 1)
     check("without a second greeting", len(rig.said), 2)
+
+print("\nSTARTED WITH ONLY THE DESK'S USB 2 HALF CONNECTED")
+rig = Rig(speak_after=0.05)
+rig.iface, rig.half = None, "RODECaster Pro II"
+with rig:
+    check("it says the desk is there for audio only, not that it is missing", rig.said,
+          ["Announcements on. The RODECaster Pro II is connected for audio only."])
 
 print("\nA BLIP TOO SHORT TO HAVE LOST ANYTHING STAYS QUIET")
 with Rig(speak_after=5.0) as rig:

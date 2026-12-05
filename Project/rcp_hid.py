@@ -176,8 +176,10 @@ def enumerate_interfaces() -> list[RodeInterface]:
                 interface_number=d.get("interface_number", -1),
                 usage_page=d.get("usage_page", 0),
                 usage=d.get("usage", 0),
-                # The O of RØDE arrives as U+FFFD when hidapi decodes the string.
-                product_string=(d.get("product_string") or "").replace("�", "O"),
+                # The O of RØDE arrives as Ø or as U+FFFD, depending on how hidapi decodes it; the
+                # app spells it O, which a screen reader reads as a word.
+                product_string=(d.get("product_string") or "").replace("�", "O")
+                .replace("Ø", "O"),
                 serial_number=d.get("serial_number") or "",
             )
         )
@@ -278,9 +280,8 @@ def find_control_interface(
     any caller with only USB 2 plugged in, and every read then returns nothing while the app looks
     connected, which presents as a freeze. None is the honest answer, and every caller handles it.
 
-    Diagnosing WHICH kind of nothing (no desk at all, or a desk on the wrong port) is
-    `device_page.read_status`'s job, because that is a message for a person rather than a value
-    for a caller.
+    Which kind of nothing it is (no desk at all, or a desk on USB 2 alone) is `audio_only_name`,
+    and `require_control_interface` raises with it in words.
     """
     candidates = [i for i in _interfaces(fresh) if i.is_control]
     if not candidates:
@@ -299,6 +300,49 @@ def find_control_interface(
         if i.interface_number == 9:
             return i
     return None
+
+
+def audio_only_name(fresh: bool = False) -> Optional[str]:
+    """The desk's name when only its USB 2 half is on the bus, else None (a desk on USB 1, or no
+    desk at all).
+
+    USB 2 is a USB device of its own: its audio works, and its control-shaped interface answers
+    nothing. It carries no USB serial, so its product string is all it says about which desk it
+    belongs to, and whether USB 1 is cabled to another computer or to nothing cannot be seen from
+    here. Both are normal setups, so this names a state, not a fault.
+    """
+    controls = [i for i in _interfaces(fresh) if i.is_control]
+    if not controls or any(i.interface_number == 9 for i in controls):
+        return None
+    return controls[0].product_string or "RODECaster"
+
+
+class NoDesk(RuntimeError):
+    """No control interface to work over. The message is for a person; `audio_only` is the desk's
+    name when its USB 2 half is connected (`audio_only_name`)."""
+
+    def __init__(self, audio_only: Optional[str]):
+        self.audio_only = audio_only
+        super().__init__(no_desk_message(audio_only))
+
+
+def no_desk_message(audio_only: Optional[str]) -> str:
+    """Why nothing can be controlled, naming the socket, because a cable in the other one gives
+    exactly this state and nothing else to go on."""
+    if audio_only:
+        return (f"The {audio_only} is connected for audio only. AccessCaster controls the desk "
+                "over its other USB socket, the one nearest the power inlet.")
+    return ("No RODECaster found. Check it is powered on, and that the USB cable goes into the "
+            "socket nearest the power inlet. That is the only one this app can control the desk "
+            "over; the other USB socket carries audio only.")
+
+
+def require_control_interface() -> RodeInterface:
+    """`find_control_interface`, raising `NoDesk` when there is none."""
+    iface = find_control_interface()
+    if iface is None:
+        raise NoDesk(audio_only_name())
+    return iface
 
 
 # ---- OPENING THE DEVICE, IN ONE PLACE ------------------------------------------------------
@@ -374,8 +418,8 @@ def wait_for_reenumeration(before: Optional[RodeInterface],
     """Block until the desk is back on the bus after a write that reconfigures its USB audio.
 
     WITHOUT THIS, THE WRITES THAT FOLLOW ARE SENT INTO THE GAP AND LOST: every write in the second
-    or so after an `outputMultiMode` write fails with "no control interface", and is reported to
-    the user as though the desk had been unplugged.
+    or so after an `outputMultiMode` write finds no control interface, and is reported to the user
+    as though the desk had been unplugged.
 
     `before` is the interface as it was BEFORE the write, and watching that exact path die is how
     a real re-enumeration is told from a write the desk ignored: writing a value it already holds
@@ -436,10 +480,7 @@ class RodeCaster:
     ) -> "RodeCaster":
         iface = find_control_interface(prefer_pid, prefer_interface)
         if iface is None:
-            raise RuntimeError(
-                "No RODECaster control interface found. Is the desk connected "
-                "and powered on?"
-            )
+            raise NoDesk(audio_only_name())
         return cls.open_path(iface, purpose)
 
     @classmethod

@@ -328,9 +328,9 @@ class Watcher:
 
 
 watcher = Watcher()
-with patched((rcp_read, {"find_control_interface": lambda *a, **k: object(),
-                         "dump_watcher": watcher}),
-             (rcp_hid, {"open_handle": lambda *a: ShortDump(), "close_handle": lambda *a: None}),
+with patched((rcp_read, {"dump_watcher": watcher}),
+             (rcp_hid, {"require_control_interface": lambda: object(),
+                        "open_handle": lambda *a: ShortDump(), "close_handle": lambda *a: None}),
              (rcp_read.devices, {"unidentified": lambda _iface: False})):
     rcp_read.read_model_raw(settle_ms=200)
 check("it is logged as the desk falling silent", rcp_read._last_read["bounded_by"], "silence")

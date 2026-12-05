@@ -318,7 +318,7 @@ DESK.goes_quiet_on_import = True
 res = run_job(show_actions.action_show_import(9))
 check("a desk that stopped answering is NOT reported as a success", res["ok"], False)
 check_in("and it says the desk stopped responding", "stopped responding", res["message"])
-check_in("and it says how to get the desk back", "plug it back in", res["message"])
+check_in("and it says how to get the desk back", "Unplug its power", res["message"])
 
 print("import that silently does nothing")
 reset_desk()
@@ -478,7 +478,7 @@ def _dies_after_first(*a, **k):
 rcp_read.read_model_stable = _dies_after_first
 res = run_job(backups.action_show_reset(backup_first=False))
 check("it is not reported as success", res["ok"], False)
-check_in("and it says to replug the cable", "plug it back in", res["message"])
+check_in("and it says to take the power out", "Unplug the desk's power", res["message"])
 check_in("and does not claim the reset failed", "almost certainly carried out", res["message"])
 check("and does not claim nothing was lost, which it cannot know",
       "nothing has been lost" in res["message"].lower(), False)

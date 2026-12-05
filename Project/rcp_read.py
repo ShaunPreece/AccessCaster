@@ -19,7 +19,6 @@ import devices  # device model table (matrix shape, channel order) keyed by prod
 import diagnostics  # the app's own account of what it read and how long it took
 import model_tree  # THE parser: the dump is a tree, and this reads it
 import rcp_hid  # write-generation counter, so a write invalidates the cached dump below
-from rcp_hid import find_control_interface
 
 BULK_LEN = 256
 # The dump trigger: report 0x03, payload-len 4, payload ad10a7b0 = "dump full device model".
@@ -213,9 +212,7 @@ def read_model_raw(settle_ms: int = 1500, max_reads: int = 4000) -> bytes:
     a read that ends on silence, trailing frame padding and all, so offsets and recorded baselines
     downstream hold.
     """
-    iface = find_control_interface()
-    if iface is None:
-        raise RuntimeError("no control interface (is the desk connected? close the RODE app)")
+    iface = rcp_hid.require_control_interface()
     dev = rcp_hid.open_handle(iface, "model dump")
     watcher = dump_watcher
     token = watcher.dump_starting() if watcher is not None else None
@@ -726,14 +723,30 @@ def read_matrix_state(blob: bytes | None = None) -> dict:
 def decode_level_cell(cell) -> dict:
     """One mixLevelWithAnchor cell: the ASCII string 'level|anchor' (0..1). level == anchor means
     the cross-point is LINKED (it follows the channel fader); they differ when it has been unlinked
-    at a manual level. Anything that will not parse comes back as two Nones rather than a guess."""
+    at a manual level. Anything that will not parse comes back as two Nones rather than a guess.
+
+    EQUAL WITHIN LINK_EPS, NOT AS TEXT. The desk formats the two halves separately, so a linked
+    cross-point can differ in the last digits: a fader at the bottom reads '9.87202e-08|0' or
+    '-3.00258e-06|0', and one at its first step '0.00787401|0.00787402'. Compared as text they
+    read as unlinked, a mix scheme captured then stores a manual level for them, and applying it
+    sends a real unlink: that source stops following its fader in that output."""
     if isinstance(cell, str) and "|" in cell:
         a, b = cell.split("|", 1)
         try:
-            return {"level": float(a), "linked": (a == b)}
+            level = float(a)
         except ValueError:
-            pass
+            return {"level": None, "linked": None}
+        try:
+            linked = a == b or abs(level - float(b)) <= LINK_EPS
+        except ValueError:
+            linked = False
+        return {"level": level, "linked": linked}
     return {"level": None, "linked": None}
+
+
+# How far a cell's level may sit from its anchor and still be the fader's own value. The linked
+# readings above differ by at most 3e-06, and the finest level the app writes is 0.01.
+LINK_EPS = 1e-4
 
 
 def read_matrix_levels(blob: bytes | None = None) -> dict:

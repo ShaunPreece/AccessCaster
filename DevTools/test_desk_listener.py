@@ -50,9 +50,13 @@ class Desk:
         self.dev = None
         self.present = True
         self.opens = 0
+        self.half = None          # the desk's name while its USB 2 half alone is on the bus
 
     def find(self, *a, **k):
         return FakeIface() if self.present else None
+
+    def audio_only(self, *a, **k):
+        return None if self.present else self.half
 
     def open(self, iface, purpose):
         self.opens += 1
@@ -80,9 +84,10 @@ def events(sub, wait=0.3):
 
 desk = Desk()
 with patched((rcp_hid, {"find_control_interface": desk.find, "open_handle": desk.open,
+                        "audio_only_name": desk.audio_only,
                         "close_handle": lambda dev, purpose="": None,
                         "forget_interfaces": lambda: None}),
-             (desk_live, {"RETRY_S": 0.02})):
+             (desk_live, {"RETRY_S": 0.02, "RETRY_SLOW_S": 0.02})):
     print("SUBSCRIBING")
     everything = desk_live.subscribe("all")
     check_true("the listener opens the desk", desk_live.wait_connected(1.0))
@@ -133,11 +138,34 @@ with patched((rcp_hid, {"find_control_interface": desk.find, "open_handle": desk
     desk.drop(0.2)
     got = events(everything, 0.5)
     kinds = [type(e).__name__ for e in got]
-    check("everyone hears it lost, then back", kinds, ["Lost", "Connected"])
+    check("everyone hears it lost, absent once, then back", kinds,
+          ["Lost", "Absent", "Connected"])
+    check("with no desk on the bus at all, the absence names none", got[1].audio_only, None)
     # Deaf from the failed read to the reopen, not from the moment the desk went.
     check_true("and the reopen carries how long it was deaf", got[-1].gap > 0, f"{got[-1].gap}")
     check("the handle was opened again", desk.opens, 2)
     check_true("a subscription remembers the loss", everything.lost)
+
+    print("\nONLY THE DESK'S USB 2 HALF IS LEFT")
+    events(everything, 0.05)
+    desk.half = "RODECaster Pro II"
+    desk.present = False
+    desk.dev.dead = True
+    got = events(everything, 0.3)
+    check("the absence names the desk whose audio is still here",
+          [(type(e).__name__, getattr(e, "audio_only", None)) for e in got],
+          [("Lost", None), ("Absent", "RODECaster Pro II")])
+    late = desk_live.subscribe("late")
+    check("a subscriber arriving now is told the current absence",
+          late.get(0.5), desk_live.Absent("RODECaster Pro II"))
+    late.close()
+    desk.half = None
+    check("the absence changing kind is broadcast again",
+          [e.audio_only for e in events(everything, 0.3)], [None])
+    desk.present = True
+    check("and the desk returning is heard",
+          [type(e).__name__ for e in events(everything, 0.3)], ["Connected"])
+    check("the handle was opened a third time", desk.opens, 3)
 
     print("\nWAITING FOR ONE ANSWER")
     listener = desk_live.PushListener()

@@ -26,6 +26,7 @@ import desk_model
 import devices
 import diagnostics
 import encoder_ring
+import rcp_hid
 import rcp_read
 import rcp_transfer
 import recorder
@@ -812,7 +813,10 @@ def _loop(gen: int | None = None, greeting: str = GREETING_ON) -> None:
     waiting_for_desk = rcp_transfer.find_control_interface() is None
     announced_on = False
     if waiting_for_desk:
-        _greet(f"{greeting} The desk is not connected yet." if greeting else "")
+        half = rcp_hid.audio_only_name()
+        absent = (f"The {half} is connected for audio only." if half
+                  else "The desk is not connected yet.")
+        _greet(f"{greeting} {absent}" if greeting else "")
         announced_on = True
     else:
         seed(st)

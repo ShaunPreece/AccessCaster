@@ -38,7 +38,7 @@ NOT_REPORTED = (" The desk did not report this setting, so the control shows a d
 WIFI_OFF = "WiFi is off. Turn it on to join a network."
 # Desk state events that can change the status bar's summary, and how long after the last of a
 # burst it is read again.
-SUMMARY_EVENTS = {"read", "changed", "mix", "faders", "recorder"}
+SUMMARY_EVENTS = {"read", "changed", "mix", "faders", "recorder", "absent"}
 SUMMARY_AFTER_MS = 1500
 NOT_SCANNED = ("Nothing found. The desk only fills this in after a scan, so this usually means no "
                "scan has been run rather than nothing being in range.")
@@ -256,6 +256,8 @@ def wired_text(connected):
 
 
 def connection_text(status):
+    if status.get("audio_only"):
+        return "Audio only"
     if not status.get("connected"):
         return "Not connected"
     return "Connected and responding" if status.get("online") else "Connected"
