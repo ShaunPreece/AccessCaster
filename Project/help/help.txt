@@ -42,7 +42,7 @@ Worth knowing:
 
 - Recordings can't be copied off over the USB cable yet. Take the card or drive out and plug it into your computer.
 - A backup doesn't hold your Bluetooth pairings, wifi networks or wireless mic pairing, so after a factory reset you'll need to set those up again.
-- After a reset or a restore, the desk can sometimes stop responding. Unplugging the USB cable and plugging it back in usually brings it back; if it doesn't, switch the desk off and on again. Nothing is lost. Troubleshooting has the details.
+- After a reset or a restore, or after moving the USB cable between computers, the desk can sometimes stop responding. Unplug the desk's power for ten seconds, then plug it back in and switch it on. Nothing is lost. Troubleshooting has the details.
 
 AccessCaster is not endorsed by, associated with, or supported by RODE. It is an independent project, and RODE have had no hand in it. I have taken every precaution I can to make sure the code is safe and that nothing it does to the desk cannot be undone, but it talks directly to your hardware, so you use it at your own risk.
 
@@ -359,9 +359,9 @@ Common problems and what to do about each. The faults in the desk itself were me
 
 ## My desk has stopped responding
 
-Every control stops working and the app says it cannot find the desk, or that it is half connected. The desk has dropped off the USB connection. This is a fault in the desk, and it can sometimes happen just after a factory reset or a restore. Audio can carry on regardless, so silence is not the sign to wait for.
+Every control stops working and the app says it cannot find the desk, or that it is connected for audio only. If it says audio only, first check that the cable to this computer is in the socket nearest the power inlet, since that is the one this app uses. Otherwise the desk has dropped off the USB connection. This is a fault in the desk, and it can happen after a factory reset, a restore, or moving the USB cable between computers. Audio can carry on regardless, so silence is not the sign to wait for.
 
-Unplug the USB cable in the socket nearest the power inlet, wait a few seconds, and plug it back in. That is the socket this app uses; the other one carries audio only. Do not skip the wait, because putting it straight back in is what fails most often. If the desk does not come back, try again: it can take more than one go.
+Unplug the desk's power, wait ten seconds, plug it back in and switch the desk on. Replugging the USB cable or switching off with the red button does not always bring it back; removing the power does.
 
 If it still will not appear, use RODE's own procedure. Disconnect the power, press and hold the red button on the back for sixty seconds, then reconnect the power supply on its own, with no other cables, and press the red button firmly to switch the desk on. Add the rest of your cables once it has started up.
 

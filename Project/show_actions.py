@@ -232,13 +232,9 @@ def reset_and_wait(step) -> dict:
                 "message": ("The desk stopped answering before it could confirm the reset"
                             + (", and the connection dropped. " if listener_lost else ". ")
                             + "The reset itself was almost certainly carried out, but nothing can "
-                              "be checked while the desk is not responding. Unplug the USB cable "
-                              "in the socket nearest the power inlet, wait a few seconds and plug "
-                              "it back in, then look at the Backups page. If it still does not "
-                              "come back, try that once or twice more, and if it will not appear at "
-                              "all, disconnect the power, hold the red button on the back for "
-                              "sixty seconds, then reconnect the power supply on its own and "
-                              "switch the desk on. Nothing is lost either way.")}
+                              "be checked while the desk is not responding. Unplug the desk's "
+                              "power, wait ten seconds, plug it back in and switch the desk on, "
+                              "then look at the Backups page. Nothing is lost.")}
     note = wake_note()           # a reset leaves the same silent-channel fault; see wake_channels
     # THE OTHER THING A RESET LEAVES BROKEN - the voice-FX pads' effect definitions - IS HEALED BY
     # THE CALLER, NOT HERE, and deliberately. soundpad.heal_fx_pool rebuilds six pads at about
@@ -338,8 +334,9 @@ def action_show_import(snapshot: int) -> dict:
             if blob_after is None:
                 return {"ok": False,
                         "message": ("The desk stopped responding during the restore and is no "
-                                    "longer answering. Unplug its USB cable and plug it back in, "
-                                    "then check the Device page before trusting any setting.")}
+                                    "longer answering. Unplug its power, wait ten seconds, plug it "
+                                    "back in and switch the desk on, then check the Device page "
+                                    "before trusting any setting.")}
             # Nothing moved and the unit raised no error. That is only benign for a backup of the
             # SAME show, where "nothing to do" is a real and reportable outcome rather than a
             # failure - saying "it did not work" would send someone hunting a problem that is not
