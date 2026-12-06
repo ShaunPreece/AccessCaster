@@ -17,6 +17,7 @@ import device_page
 import firmware
 import network
 import recorder
+import wireless
 from native import a11y
 from native.calls import call
 from native.controls import Choice, Slider, Switch, record_field
@@ -672,9 +673,18 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
                                 guard=self._guard)
 
         self.mics = read_only(parent, sizer, "Wireless microphones", height=60)
-        a11y.describe(self.mics, "RODE wireless transmitters the desk can see, and how much "
-                                 "battery each has left. Pairing one is done on the transmitter "
-                                 "and the desk.")
+        a11y.describe(self.mics, "The desk's wireless channels, the RODE transmitter paired to "
+                                 "each, and how much battery it has left.")
+        # One per Wireless source, shown while that source has nothing paired to it.
+        self.pair = {
+            name: add_button(parent, sizer, f"Pair a wireless mic to {label}",
+                             lambda _event, name=name, label=label: self._on_pair(name, label),
+                             description="The desk listens for about ten seconds. Switch the "
+                                         "transmitter on, then press its power button once, "
+                                         "briefly, while it listens.")
+            for name, label in (("Wireless1", "Wireless 1"), ("Wireless2", "Wireless 2"))}
+        for button in self.pair.values():
+            button.Hide()
         self.facts = read_only(parent, sizer, "What the desk reports", height=180, scroll=True)
         for box_ in (self.mics, self.facts):
             box_.SetValue(UNREAD)
@@ -700,7 +710,12 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
         self.data = reply
         self.wifi.show()
         self.bluetooth.show()
-        set_text(self.mics, "\n".join(mic_lines(reply.get("wireless_mics"))))
+        sources = reply.get("wireless_sources") or []
+        set_text(self.mics, "\n".join(wireless.lines(sources) if sources
+                                      else mic_lines(reply.get("wireless_mics"))))
+        unpaired = {rec["name"] for rec in sources if not rec.get("paired")}
+        for name, button in self.pair.items():
+            button.Show(name in unpaired)
         set_text(self.facts, "\n".join(network_facts(reply)))
         self._show_radio()
         return "Wireless connections read."
@@ -731,6 +746,24 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
         if refusal:
             self.frame.say(refusal)
         return refusal
+
+    def _on_pair(self, name, label):
+        """Pair a transmitter to one Wireless source: the desk's ten-second window, then what the
+        desk holds once it has closed."""
+        if self.data is None:
+            self.frame.say(NETWORK_UNREAD)
+            return
+        job = JobDialog(self, "Pairing a wireless mic",
+                        f"Pairing on {label}. Switch the transmitter on, then press its power "
+                        f"button once, briefly. The desk listens for about ten seconds.",
+                        lambda dialog: call(dialog, wireless.action_pair, name,
+                                            done=dialog.finish),
+                        stop=None, closable=False)
+        with job:
+            reply = job.run()
+        report(self, ("Paired", "Not paired"), reply)
+        self.read()
+        self.mics.SetFocus()
 
     def _on_scan(self, _event):
         if self._refused():

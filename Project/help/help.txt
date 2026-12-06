@@ -32,7 +32,7 @@ And extra features AccessCaster has added:
 Some things still need the desk's touchscreen, for now:
 
 - Searching for Bluetooth devices. Make the desk discoverable on the Device page and pair from your phone instead.
-- Pairing a RODE wireless mic, or changing its settings such as Gain Assist.
+- Unpairing a RODE wireless mic, or changing its settings such as Gain Assist. Pairing one is on Device, Wireless connections, on a RODECaster Pro II.
 - Setting the time zone or daylight saving. The desk sets its own clock over the internet.
 - Changing the desk's language.
 - Playing back, trimming or fading a recording on the desk.
@@ -326,7 +326,7 @@ Whether a card or drive is in and how much recording time is left, the recorder,
 The settings the desk otherwise offers only on its touchscreen: brightness, the meter style, haptics, the clock, what the record button does, and more. Two worth knowing about. Listen mode: pre-fader hears a soloed channel at its own level whatever its fader is doing, so you can check a mic that is faded down; after-fader hears it as the fader has it. The lockouts can lock the desk's physical buttons, or silence every headphone or line output, and this app can always switch them back off. Enable MIDI control lets a MIDI app or controller handle mutes, faders, listen and recording.
 
 * Wireless connections
-Switch the desk's wifi on, scan for networks and join one. The desk lists ten networks at most, never hidden ones, and joining can take up to 45 seconds. To pair a phone, switch on Let other devices find this desk, then pair from the phone's own Bluetooth settings; the desk stops being discoverable after a few minutes. The wireless mics the desk can see are listed with their battery levels.
+Switch the desk's wifi on, scan for networks and join one. The desk lists ten networks at most, never hidden ones, and joining can take up to 45 seconds. To pair a phone, switch on Let other devices find this desk, then pair from the phone's own Bluetooth settings; the desk stops being discoverable after a few minutes. The desk's wireless channels are listed with the RODE wireless mic paired to each, its battery and its signal. On a RODECaster Pro II, a wireless channel with nothing paired has a Pair button: put that channel on a fader first, on the Faders page, then press Pair, switch the mic on and press its power button once, briefly. The desk listens for about ten seconds and then says whether a mic answered. The wireless channel itself, with its level and processing, is on Channels and Processing like any other.
 
 # App settings (Alt+8)
 

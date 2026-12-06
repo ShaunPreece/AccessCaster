@@ -119,7 +119,8 @@ class AddressUnknown(LookupError):
 # Root children whose OWN children are fixed by the firmware too, so a `Layout` names them. Every
 # other list below the root (pads, recordings, shows, scan results, effect objects) grows and shrinks
 # while the desk runs, so its positions are read from a fresh dump at the moment of use.
-FIXED_CHILDREN = ("PHYSICALINTERFACE",)
+# RADIO holds one RADIOTX per wireless transmitter slot (wireless.py).
+FIXED_CHILDREN = ("PHYSICALINTERFACE", "RADIO")
 
 
 class Layout:
