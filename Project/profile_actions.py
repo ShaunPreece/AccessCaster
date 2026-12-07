@@ -305,7 +305,13 @@ def restore_profile(name: str, clean: bool = False, scope: str = profiles.SCOPE_
         try:
             with desk_access.hid_lock:
                 blob = rcp_read.read_model_stable(fresh=True)
-                checked = profiles.check(prof, blob, channels.read_channels(blob),
+                # EVERY INPUT, as the save read them: a mic inside a linked pair has no strip and
+                # is not a channel of the page, but the profile holds its input settings and the
+                # restore writes them. Read without it, each of those reads back as "nothing" and
+                # the check reports a difference per setting on a desk that matches (a Pro II with
+                # Mic 3 + 4 linked: ten of them).
+                checked = profiles.check(prof, blob,
+                                         channels.read_channels(blob, every_input=True),
                                          fader_spec=spec, scope=scope)
         except Exception as exc:
             diagnostics.event("restore.check_failed", str(exc))
