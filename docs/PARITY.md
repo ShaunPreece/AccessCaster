@@ -145,8 +145,8 @@ it and must be checked against the app before it is believed.
 - Shows: New / Import / Export
 - Factory reset (full)
 - Firmware: whether an update is available, and installing it from the desk
-- Unpairing a RODE wireless transmitter, and its Gain Assist, Pad and on-board recording
-  (pairing one is built for the Pro II: Device > Wireless connections)
+- A RODE wireless transmitter's Gain Assist, Pad and on-board recording
+  (pairing and unpairing one are built for the Pro II: Device > Wireless connections)
 - Network configuration
 - Profiles (our snapshot/restore)
 

@@ -35,8 +35,8 @@ and `radioUnpair` "" in the same instant, and `inputWirelessSN` on the source re
 push of "" for a property that already read "" means the app had written something there and the
 desk consumed it. WHAT IT WROTE WAS NOT SEEN: the desk does not echo a computer's own write, and
 it was gone before a dump could be taken. `action_unpair` writes the transmitter's serial, the one
-string that names what to unpair, and answers from what the desk holds afterwards, so a wrong
-guess is reported as "did not unpair" and changes nothing.
+string that names what to unpair, and answers from what the desk holds afterwards. THE SERIAL IS
+RIGHT: a transmitter was unpaired with it from the app's window, three times, and paired again.
 
 NOT BUILT, because it has not been watched on the wire:
   * GainAssist, the pad and the transmitter's own recording. `txGainAssist` read 0 on Auto and 22

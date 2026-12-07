@@ -129,11 +129,14 @@ read path holds: paired, `RADIO > RADIOTX[0]` carried the transmitter's serial i
 `txDeviceType` 3, `txConnected` True, and a battery, RSSI and signal quality that followed it;
 switched off, `txConnected` read False and the serial stayed. The source it was paired to,
 `INPUTSOURCE[19]` (Wireless 1), carried the same serial in `inputWirelessSN`. Pairing itself
-turned out to be one write, `radioPair` = the source's code, and is built (`wireless.py`).
+turned out to be one write, `radioPair` = the source's code, and unpairing one too, `radioUnpair`
+= the transmitter's serial. Both are built (`wireless.py`) and were done from the app's window:
+the desk answered a pairing in 0.47 s and an unpairing in 0.01 s.
 
 STILL OPEN, each needing a transmitter and somebody listening:
   * whether muting a transmitter from software mutes it (`channelWirelessMute`; built, unheard);
-  * unpairing: `radioUnpair` is a string, and what RODE's app writes to it has not been read;
+  * why a first unpair request was once ignored, with the transmitter just switched off, and the
+    same request again was taken. The app now sends it a second time;
   * GainAssist: `txGainAssist` read 0 with the app on Auto and 22 on Off. Dynamic was not read,
     and whether a write to it reaches the transmitter is unknown;
   * the Level RODE's app shows for a wireless channel: `inputDigitalGain` read 0 at "0 dB",
