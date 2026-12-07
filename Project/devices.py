@@ -478,6 +478,18 @@ CHANNELS_PRO2 = (
     # has processing only while it is on a fader. Its matrix row is source 16: muting it moves
     # nodes 284 to 296.
     Channel(16, "CallMe1", "CallMe 1", "line", stereo=True),
+    # THE TWO WIRELESS RECEIVERS, for RODE Series IV transmitters (Interview PRO, Wireless GO II,
+    # Wireless ME and so on). Measured on a Pro II, firmware 1.7.7, with an Interview PRO: code 19
+    # written to a fader is what RODE's app shows as "Wireless 1" on that fader, the transmitter
+    # paired to it is heard there, and the source's matrix row is the ordinary one, MIX[13 * 19 +
+    # output]. Code 20 is the same kind of INPUTSOURCE node (inputType 3) and is taken to be
+    # Wireless 2; nothing has been paired to it.
+    #
+    # Kind "line": RODE's app gives the channel a Level and the processing chain and no effects.
+    # The Level it shows read `inputDigitalGain` 0 at 0 dB; the write has not been heard. Pairing,
+    # the battery and the signal are `wireless.py`.
+    Channel(19, "Wireless1", "Wireless 1", "line"),
+    Channel(20, "Wireless2", "Wireless 2", "line"),
 ) + _VIRTUAL_DEVICES
 
 CHANNELS_DUO = (
@@ -834,10 +846,13 @@ PRO2 = DeviceModel(
     # "callme": hosting and answering a CallMe call, on the SIPCALLING node found by walking the
     # tree. Heard both ways with a browser guest.
     # "storage_write": ejecting and erasing the card or drive, on the STORAGEVOLUME nodes.
+    # "wireless_pair": pairing a RODE wireless transmitter to a Wireless source, `radioPair` on
+    # RADIO set to the source's code, which is what RODE's app sends for Pair New Device. An
+    # Interview PRO paired this way and was heard. See wireless.py.
     caps=frozenset({"input_mic_write", "matrix_read", "matrix_write", "processing",
                     "channel_read", "output_write", "pad_write", "fader_write", "chain_follow",
                     "level_write", "unit_settings", "recorder", "network_write", "shows",
-                    "stereo_link", "callme", "storage_write"}),
+                    "stereo_link", "callme", "storage_write", "wireless_pair"}),
     ui_channels=PRO2_UI_CHANNELS,
     expanded_ui_channels=EXPANDED_UI_CHANNELS,
     pad=PadSpec(pads_per_bank=8),   # 8 pads/bank x 8 banks = 64 slots; system pads 56-63

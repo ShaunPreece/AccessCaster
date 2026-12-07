@@ -12,6 +12,7 @@ import devices
 import diagnostics
 import rcp_read
 import rcp_transfer
+import wireless
 import wording
 
 
@@ -29,7 +30,8 @@ def wireless_mics(blob) -> dict:
 
     PRESENT and CONNECTED are different facts and the page needs both. An empty slot list means the
     dump carried no txConnected at all, which is not the same as "no mic is on" and must not be
-    read out as if it were. Unverified with a paired transmitter.
+    read out as if it were. Read with an Interview PRO paired to a Pro II: connected, the battery
+    and the RSSI all follow the transmitter. `wireless.status` says which source each is paired to.
     """
     conn = rcp_read.values(blob, "txConnected")
     batt = rcp_read.values(blob, "txBatteryLevel", "int")
@@ -122,6 +124,10 @@ def read_status() -> dict:
         # The third radio on the Wireless connections page. The channels reply uses the same
         # helper, so the two readings cannot drift apart.
         "wireless_mics": wireless_mics(blob),
+        # Each Wireless source with the transmitter paired to it, on a desk whose receivers have
+        # been measured (`wireless.sources`); empty elsewhere, and the page then falls back on the
+        # bare slot reading above.
+        "wireless_sources": wireless.status(blob),
         # WHAT CAN BE CHANGED HERE: the wifi radio, the network joined and discoverability.
         # Everything else on this page is read-only, and the page says WHICH is which rather than
         # leaving a user to find out by pressing things.
