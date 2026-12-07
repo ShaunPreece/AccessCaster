@@ -29,8 +29,16 @@ channel, then pair"), so that is asked for first. Whether it pairs off-fader has
 A PAIRING OUTLIVES THE TRANSMITTER GOING OFF: the serial stays on both nodes and `txConnected`
 reads False.
 
-NOT BUILT, because neither has been watched on the wire:
-  * Unpairing. `radioUnpair` is a string, and what RODE's app writes to it is not known.
+UNPAIRING IS A REQUEST IN `radioUnpair`, a string on RADIO that reads "" at rest. Watched while
+RODE's app unpaired a transmitter: the desk pushed `txDeviceSN` "" and `txDeviceType` -1 for the slot
+and `radioUnpair` "" in the same instant, and `inputWirelessSN` on the source read "" afterwards. A
+push of "" for a property that already read "" means the app had written something there and the
+desk consumed it. WHAT IT WROTE WAS NOT SEEN: the desk does not echo a computer's own write, and
+it was gone before a dump could be taken. `action_unpair` writes the transmitter's serial, the one
+string that names what to unpair, and answers from what the desk holds afterwards, so a wrong
+guess is reported as "did not unpair" and changes nothing.
+
+NOT BUILT, because it has not been watched on the wire:
   * GainAssist, the pad and the transmitter's own recording. `txGainAssist` read 0 on Auto and 22
     on Off; Dynamic was not read, and whether a write to it reaches the transmitter is not known.
 """
@@ -49,6 +57,8 @@ RADIO = ("RADIO", 0)
 # fader; the read comes a little after, so the desk has put its own state in order.
 PAIR_WINDOW_S = 11.5
 PAIR_SETTLE_S = 1.5
+# The app's unpair was pushed back within the same read; this is room for a slower desk.
+UNPAIR_SETTLE_S = 1.5
 
 # txDeviceType, by what was paired when it was read. Only the one is measured.
 DEVICE_TYPES = {3: "Interview PRO"}
@@ -203,3 +213,38 @@ def action_pair(name: str) -> dict:
                        f"pairing again, and press its power button once, briefly, while the desk "
                        f"is listening. A transmitter that is already paired to another receiver, "
                        f"or is on old firmware, may not answer."}
+
+
+def action_unpair(name: str) -> dict:
+    """Unpair the transmitter paired to the Wireless source `name`, by its serial.
+
+    The reply is what the desk holds afterwards: no serial on the source is the only evidence."""
+    gate = _gate()
+    if gate is not None:
+        return gate
+    dev = devices.get_active_device()
+    ch = next((c for c in sources(dev) if c["name"] == name), None)
+    if ch is None:
+        return {"ok": False, "message": f"{name} is not a wireless source on this desk."}
+    label = ch["label"]
+    try:
+        rec = next(r for r in status(_read(), dev) if r["name"] == name)
+        if not rec["paired"]:
+            return {"ok": False, "wireless": rec,
+                    "message": f"{label} has no transmitter paired, so there is nothing to unpair."}
+        with desk_access.hid_lock:
+            rcp_transfer.write_at(RADIO, "radioUnpair", "str", rec["serial"])
+        time.sleep(UNPAIR_SETTLE_S)
+        rec = next(r for r in status(_read(), dev) if r["name"] == name)
+        if rec["paired"]:
+            time.sleep(UNPAIR_SETTLE_S)
+            rec = next(r for r in status(_read(), dev) if r["name"] == name)
+    except Exception as exc:
+        diagnostics.event("wireless.unpair_failed", str(exc), source=name)
+        return {"ok": False, "message": f"Could not unpair on {label}: {exc}"}
+    if not rec["paired"]:
+        return {"ok": True, "wireless": rec,
+                "message": f"Unpaired. {label} has no transmitter now."}
+    return {"ok": False, "wireless": rec,
+            "message": f"The desk did not unpair the transmitter on {label}. It is still paired; "
+                       f"it can be unpaired on the desk's touchscreen or in RODE's app."}

@@ -683,7 +683,14 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
                                          "transmitter on, then press its power button once, "
                                          "briefly, while it listens.")
             for name, label in (("Wireless1", "Wireless 1"), ("Wireless2", "Wireless 2"))}
-        for button in self.pair.values():
+        # And one per source to unpair, shown while that source has a transmitter.
+        self.unpair = {
+            name: add_button(parent, sizer, f"Unpair the wireless mic on {label}",
+                             lambda _event, name=name, label=label: self._on_unpair(name, label),
+                             description="The transmitter is forgotten by the desk. Pairing it "
+                                         "again needs the transmitter in your hand.")
+            for name, label in (("Wireless1", "Wireless 1"), ("Wireless2", "Wireless 2"))}
+        for button in list(self.pair.values()) + list(self.unpair.values()):
             button.Hide()
         self.facts = read_only(parent, sizer, "What the desk reports", height=180, scroll=True)
         for box_ in (self.mics, self.facts):
@@ -714,8 +721,13 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
         set_text(self.mics, "\n".join(wireless.lines(sources) if sources
                                       else mic_lines(reply.get("wireless_mics"))))
         unpaired = {rec["name"] for rec in sources if not rec.get("paired")}
+        paired = {rec["name"] for rec in sources if rec.get("paired")}
         for name, button in self.pair.items():
             button.Show(name in unpaired)
+        for name, button in self.unpair.items():
+            button.Show(name in paired)
+        self.Layout()
+        self.FitInside()
         set_text(self.facts, "\n".join(network_facts(reply)))
         self._show_radio()
         return "Wireless connections read."
@@ -762,6 +774,26 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
         with job:
             reply = job.run()
         report(self, ("Paired", "Not paired"), reply)
+        self.read()
+        self.mics.SetFocus()
+
+    def _on_unpair(self, name, label):
+        """Unpair the transmitter on one Wireless source, after a yes."""
+        if self.data is None:
+            self.frame.say(NETWORK_UNREAD)
+            return
+        if not confirm(self, f"Unpair the wireless mic on {label}?",
+                       f"The desk forgets the transmitter paired to {label}. To use it again you "
+                       f"pair it again, with the transmitter switched on and in your hand.",
+                       "Unpair"):
+            return
+        job = JobDialog(self, "Unpairing the wireless mic", f"Unpairing on {label}.",
+                        lambda dialog: call(dialog, wireless.action_unpair, name,
+                                            done=dialog.finish),
+                        stop=None, closable=False)
+        with job:
+            reply = job.run()
+        report(self, ("Unpaired", "Not unpaired"), reply)
         self.read()
         self.mics.SetFocus()
 

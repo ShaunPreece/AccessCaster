@@ -127,4 +127,42 @@ reply, sent, _slept = pair([desk(LAYOUT)], dev=devices.DUO)
 check("a desk whose receivers are unmeasured refuses by name", (reply["ok"], sent), (False, []))
 check_in("the Duo", "RODECaster Duo", reply["message"])
 
+
+
+def unpair(reads, name="Wireless1", dev=pro2):
+    """`action_unpair` against a desk that answers each model read with the next of `reads`."""
+    sent, queue = [], list(reads)
+
+    def read(**_k):
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+    with as_device(dev), on_layout(lf.PRO2_177_PID0092), patched(
+            (wireless.rcp_read, {"read_model_stable": read}),
+            (wireless.rcp_transfer, {"send_record": sent.append}),
+            (wireless.time, {"sleep": lambda _s: None})):
+        return wireless.action_unpair(name), sent
+
+
+print("\nUNPAIRING: the transmitter's serial as the request, then what the desk holds")
+reply, sent = unpair([desk(LAYOUT, paired=True, connected=False), desk(LAYOUT)])
+check_true("a desk that lets go is unpaired, with the transmitter off too", reply["ok"],
+           reply["message"])
+check("one record is written", len(sent), 1)
+path, prop, value = decode_record(sent[0])[:3]
+check("radioUnpair on RADIO, carrying the serial of that source's transmitter", (prop, value),
+      ("radioUnpair", SERIAL))
+check("at RADIO's own node", list(path),
+      list(lf.load(lf.PRO2_177_PID0092).path(wireless.RADIO, "radioUnpair")))
+check_in("the reply says the source is free", "Wireless 1 has no transmitter now", reply["message"])
+
+reply, sent = unpair([desk(LAYOUT, paired=True, connected=True)])
+check("a desk that keeps the transmitter is not called unpaired", reply["ok"], False)
+check_in("and says where it can be done", "touchscreen or in RODE's app", reply["message"])
+check("the request went out once", len(sent), 1)
+
+reply, sent = unpair([desk(LAYOUT)])
+check("nothing paired, nothing sent", (reply["ok"], sent), (False, []))
+reply, sent = unpair([desk(LAYOUT, paired=True)], dev=devices.DUO)
+check("a desk whose receivers are unmeasured refuses to unpair too", (reply["ok"], sent),
+      (False, []))
+
 raise SystemExit(_testkit.finish())

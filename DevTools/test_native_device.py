@@ -311,8 +311,8 @@ check("a name with no address is not called connected", net.wifi_status.GetValue
 
 # The wireless mics: a desk with no measured receivers shows the slot reading and no button; one
 # with them shows each source, and a Pair button for each source that has nothing paired.
-check("no wireless sources, no Pair button",
-      [b.IsShown() for b in net.pair.values()], [False, False])
+check("no wireless sources, no Pair and no Unpair button",
+      [b.IsShown() for b in list(net.pair.values()) + list(net.unpair.values())], [False] * 4)
 TX = {"index": 0, "serial": "0x1", "connected": True, "battery_pct": 11, "charging": False,
       "signal": 67, "device": "Interview PRO", "gain_assist": "Off", "muted": False}
 with_mic = network_reply(True)
@@ -330,6 +330,11 @@ check("Pair is offered for the source with nothing paired, and only it",
       {"Wireless1": False, "Wireless2": True})
 check("and is named after it", net.pair["Wireless2"].GetLabel(),
       "Pair a wireless mic to Wireless 2")
+check("Unpair is offered for the source that has a mic, and only it",
+      {name: b.IsShown() for name, b in net.unpair.items()},
+      {"Wireless1": True, "Wireless2": False})
+check("named after it too", net.unpair["Wireless1"].GetLabel(),
+      "Unpair the wireless mic on Wireless 1")
 
 # The dialogs: a listed network lands on its password, an open one has none, one not listed on
 # its name.
