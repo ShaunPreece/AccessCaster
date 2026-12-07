@@ -44,11 +44,13 @@ NOT BUILT, because it has not been watched on the wire:
 """
 from __future__ import annotations
 
+import contextlib
 import time
 
 import desk_access
 import devices
 import diagnostics
+import rcp_hid
 import rcp_read
 import rcp_transfer
 
@@ -57,8 +59,11 @@ RADIO = ("RADIO", 0)
 # fader; the read comes a little after, so the desk has put its own state in order.
 PAIR_WINDOW_S = 11.5
 PAIR_SETTLE_S = 1.5
-# The app's unpair was pushed back within the same read; this is room for a slower desk.
-UNPAIR_SETTLE_S = 1.5
+# How long one unpair request is given. RODE's app's unpair was pushed back in the same instant;
+# from this app the first request for a transmitter that had just been switched off did nothing
+# and the same request again did it, so the request is sent a second time before giving up.
+UNPAIR_WAIT_S = 3.0
+UNPAIR_TRIES = 2
 
 # txDeviceType, by what was paired when it was read. Only the one is measured.
 DEVICE_TYPES = {3: "Interview PRO"}
@@ -168,13 +173,54 @@ def _read() -> bytes:
         return rcp_read.read_model_stable(fresh=True)
 
 
+@contextlib.contextmanager
+def _listener():
+    """A handle of our own on the desk's control interface, for following its pushes while it pairs
+    or unpairs. Opened BEFORE the request is written, so the first push cannot be missed."""
+    dev = rcp_hid.open_handle(rcp_hid.find_control_interface(), "wireless pushes")
+    try:
+        dev.set_nonblocking(False)
+        yield dev
+    finally:
+        rcp_hid.close_handle(dev, "wireless pushes")
+
+
+def _await(dev, seconds: float, done) -> tuple:
+    """Follow the desk's pushes for up to `seconds`. `done(name, value)` says what a push means:
+    a word ends the wait, None goes on. Returns (that word or "timeout", seconds waited).
+
+    THE DESK IS ONLY LISTENED TO, NEVER ASKED: a pairing was first made from software with nothing
+    but a listener open, and a model dump while it pairs has not been tried."""
+    start = time.monotonic()
+    while time.monotonic() - start < seconds:
+        frame = dev.read(rcp_read.BULK_LEN, timeout_ms=300)
+        got = rcp_read.parse_push(bytes(frame)) if frame else None
+        if got is None:
+            continue
+        word = done(got[1], got[2])
+        if word:
+            return word, time.monotonic() - start
+    return "timeout", time.monotonic() - start
+
+
+def _pair_push(name, value):
+    """A transmitter has answered, or the desk has closed its window."""
+    if (name in ("inputWirelessSN", "txDeviceSN") and value) or (name == "txConnected" and value is True):
+        return "answered"
+    return "closed" if name == "radioPair" and value == -1 else None
+
+
+def _unpair_push(name, value):
+    """The desk has let a transmitter go."""
+    return "gone" if name in ("inputWirelessSN", "txDeviceSN") and value == "" else None
+
+
 def action_pair(name: str) -> dict:
     """Pair a transmitter to the Wireless source `name` ("Wireless1").
 
-    Opens the desk's pairing window and answers when it has closed, with what the desk then holds:
-    a serial on the source is the only evidence of a pairing. THE DESK IS NOT READ WHILE IT
-    LISTENS: the one pairing made from software was made that way, and a model dump mid-window
-    has not been tried."""
+    Opens the desk's pairing window and answers AS SOON AS THE DESK SAYS a transmitter has
+    answered, or that its window has closed (about ten seconds), whichever comes first. The reply
+    is then what the desk holds: a serial on the source is the only evidence of a pairing."""
     gate = _gate()
     if gate is not None:
         return gate
@@ -194,12 +240,14 @@ def action_pair(name: str) -> dict:
                     "message": f"Put {label} on a fader first, on the Faders page, then pair. "
                                f"The desk pairs a transmitter to a wireless channel that is on "
                                f"a fader."}
-        with desk_access.hid_lock:
-            rcp_transfer.write_at(RADIO, "radioPair", "int", int(ch["source_code"]))
-        time.sleep(PAIR_WINDOW_S)
+        with _listener() as pushes:
+            with desk_access.hid_lock:
+                rcp_transfer.write_at(RADIO, "radioPair", "int", int(ch["source_code"]))
+            heard, waited = _await(pushes, PAIR_WINDOW_S, _pair_push)
+        diagnostics.event("wireless.pair", heard, source=name, seconds=round(waited, 2))
         rec = next(r for r in status(_read(), dev) if r["name"] == name)
-        if not rec["paired"]:
-            # The serial can land a moment after the window closes.
+        if not rec["paired"] and heard == "answered":
+            # The serial reaches the source a moment after the first push about the transmitter.
             time.sleep(PAIR_SETTLE_S)
             rec = next(r for r in status(_read(), dev) if r["name"] == name)
     except Exception as exc:
@@ -232,13 +280,17 @@ def action_unpair(name: str) -> dict:
         if not rec["paired"]:
             return {"ok": False, "wireless": rec,
                     "message": f"{label} has no transmitter paired, so there is nothing to unpair."}
-        with desk_access.hid_lock:
-            rcp_transfer.write_at(RADIO, "radioUnpair", "str", rec["serial"])
-        time.sleep(UNPAIR_SETTLE_S)
-        rec = next(r for r in status(_read(), dev) if r["name"] == name)
-        if rec["paired"]:
-            time.sleep(UNPAIR_SETTLE_S)
+        serial = rec["serial"]
+        for attempt in range(1, UNPAIR_TRIES + 1):
+            with _listener() as pushes:
+                with desk_access.hid_lock:
+                    rcp_transfer.write_at(RADIO, "radioUnpair", "str", serial)
+                heard, waited = _await(pushes, UNPAIR_WAIT_S, _unpair_push)
+            diagnostics.event("wireless.unpair", heard, source=name, attempt=attempt,
+                              seconds=round(waited, 2))
             rec = next(r for r in status(_read(), dev) if r["name"] == name)
+            if not rec["paired"]:
+                break
     except Exception as exc:
         diagnostics.event("wireless.unpair_failed", str(exc), source=name)
         return {"ok": False, "message": f"Could not unpair on {label}: {exc}"}

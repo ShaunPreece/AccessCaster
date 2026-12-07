@@ -4,6 +4,8 @@ the values an Interview PRO left on a Pro II.
 
 Run: python DevTools/test_wireless.py
 """
+import contextlib
+
 import _bootstrap  # noqa: F401  (puts Project/ on the path; import FIRST)
 import _testkit
 import channels
@@ -81,72 +83,125 @@ with as_device(pro2):
     check_true("nor said", "GainAssist" not in wireless.source_words(odd))
 
 
-def pair(reads, name="Wireless1", dev=pro2):
-    """`action_pair` against a desk that answers each model read with the next of `reads`, the last
-    repeating. Returns (reply, records written, seconds slept)."""
-    sent, queue, slept = [], list(reads), []
+def run(action, reads, heard, name="Wireless1", dev=pro2):
+    """`action` against a desk that answers each model read with the next of `reads` (the last
+    repeating) and whose pushes are heard as the next of `heard`. Returns (reply, records written,
+    seconds slept, the order things happened in)."""
+    sent, queue, slept, order, hears = [], list(reads), [], [], list(heard)
 
     def read(**_k):
+        order.append("read")
         return queue.pop(0) if len(queue) > 1 else queue[0]
+
+    @contextlib.contextmanager
+    def listener():
+        order.append("listen")
+        yield None
+
+    def await_(_dev, _seconds, _done):
+        order.append("await")
+        return (hears.pop(0) if len(hears) > 1 else hears[0]), 1.2
+
+    def send(record):
+        order.append("send")
+        sent.append(record)
     with as_device(dev), on_layout(lf.PRO2_177_PID0092), patched(
+            (wireless, {"_listener": listener, "_await": await_}),
             (wireless.rcp_read, {"read_model_stable": read}),
-            (wireless.rcp_transfer, {"send_record": sent.append}),
+            (wireless.rcp_transfer, {"send_record": send}),
             (wireless.time, {"sleep": slept.append})):
-        return wireless.action_pair(name), sent, slept
+        return action(name), sent, slept, order
 
 
-print("\nPAIRING: one write, then what the desk holds once its window has closed")
-reply, sent, slept = pair([desk(LAYOUT), desk(LAYOUT, paired=True, connected=True)])
+print("\nWHAT A PUSH MEANS while the desk pairs or unpairs")
+check("a serial on the source, a serial on a slot or a slot connecting is a transmitter answering",
+      [wireless._pair_push("inputWirelessSN", SERIAL), wireless._pair_push("txDeviceSN", SERIAL),
+       wireless._pair_push("txConnected", True)], ["answered"] * 3)
+check("radioPair back at -1 is the window closing", wireless._pair_push("radioPair", -1), "closed")
+check("anything else is not an answer",
+      [wireless._pair_push("txRssi", 47), wireless._pair_push("txConnected", False),
+       wireless._pair_push("inputWirelessSN", ""), wireless._pair_push("radioPair", 19)], [None] * 4)
+check("a serial going empty is the desk letting go",
+      [wireless._unpair_push("txDeviceSN", ""), wireless._unpair_push("inputWirelessSN", ""),
+       wireless._unpair_push("radioUnpair", ""), wireless._unpair_push("txDeviceSN", SERIAL)],
+      ["gone", "gone", None, None])
+
+
+class Pushes:
+    """A handle whose reads give these frames, then nothing."""
+
+    def __init__(self, frames):
+        self.frames = list(frames)
+
+    def read(self, _length, timeout_ms=0):
+        return self.frames.pop(0) if self.frames else b""
+
+
+radio_path = lf.load(lf.PRO2_177_PID0092).path(wireless.RADIO)
+frames = [_testkit.push(radio_path + [0], "txRssi", _testkit.v_int(47)),
+          _testkit.push(radio_path + [0], "txConnected", _testkit.v_bool(True)),
+          _testkit.push(radio_path, "radioPair", _testkit.v_int(-1))]
+word, _waited = wireless._await(Pushes(frames), 5.0, wireless._pair_push)
+check("the wait ends at the first push that means something", word, "answered")
+clock = [0.0]
+with patched((wireless.time, {"monotonic": lambda: clock.__setitem__(0, clock[0] + 0.3) or clock[0]})):
+    word, _waited = wireless._await(Pushes([]), 2.0, wireless._pair_push)
+check("and at its time when nothing does", word, "timeout")
+
+print("\nPAIRING: one write, and the answer as soon as the desk has one")
+reply, sent, slept, order = run(wireless.action_pair, [desk(LAYOUT), desk(LAYOUT, paired=True,
+                                                                           connected=True)],
+                                ["answered"])
 check_true("a transmitter that answers is paired", reply["ok"], reply["message"])
 check("one record is written", len(sent), 1)
 path, prop, value = decode_record(sent[0])[:3]
 check("radioPair on RADIO, set to the source's code", (prop, value), ("radioPair", 19))
 check("at the node the desk publishes RADIO on", list(path),
-      rcp_transfer_path := list(lf.load(lf.PRO2_177_PID0092).path(wireless.RADIO, "radioPair")))
-check_true("the desk is left alone for its whole window", slept[0] >= 10.0, str(slept))
+      list(lf.load(lf.PRO2_177_PID0092).path(wireless.RADIO, "radioPair")))
+check("the listener is open before the write, and the desk is not read while it pairs", order,
+      ["read", "listen", "send", "await", "read"])
+check("with nothing slept through once the desk has answered", slept, [])
 check_in("the reply names the transmitter and its battery", "Interview PRO connected, battery 11",
          reply["message"])
 
-reply, sent, slept = pair([desk(LAYOUT)])
-check("nobody answering is a refusal", reply["ok"], False)
-check_in("that says what to try", "press its power button once", reply["message"])
-check("after one more look", len(slept), 2)
-check("the window was opened once", len(sent), 1)
+reply, sent, slept, order = run(wireless.action_pair,
+                                [desk(LAYOUT), desk(LAYOUT),
+                                 desk(LAYOUT, paired=True, connected=True)], ["answered"])
+check_true("a serial that lands a moment after the first push is waited for", reply["ok"]
+           and len(slept) == 1, f"{reply['message']} {slept}")
 
-reply, sent, _slept = pair([desk()])
-check("a source that is on no fader is not paired", (reply["ok"], sent), (False, []))
+for heard in ("closed", "timeout"):
+    reply, sent, slept, _order = run(wireless.action_pair, [desk(LAYOUT)], [heard])
+    check(f"{heard}: nobody answering is a refusal, with no wait added", (reply["ok"], slept),
+          (False, []))
+    check_in(f"{heard}: that says what to try", "press its power button once", reply["message"])
+    check(f"{heard}: the window was opened once", len(sent), 1)
+
+reply, sent, _slept, order = run(wireless.action_pair, [desk()], ["answered"])
+check("a source that is on no fader is not paired", (reply["ok"], sent, order),
+      (False, [], ["read"]))
 check_in("and the Faders page is named", "Put Wireless 1 on a fader first", reply["message"])
 
-reply, sent, _slept = pair([desk(LAYOUT, paired=True, connected=False)])
+reply, sent, _slept, _order = run(wireless.action_pair,
+                                  [desk(LAYOUT, paired=True, connected=False)], ["answered"])
 check("a source that has a transmitter is left alone", (reply["ok"], sent), (False, []))
 check_in("with what it has", "already has a transmitter paired", reply["message"])
 
-reply, sent, _slept = pair([desk(LAYOUT)], name="Mic1")
+reply, sent, _slept, _order = run(wireless.action_pair, [desk(LAYOUT)], ["answered"], name="Mic1")
 check("a channel that is no wireless source is refused", (reply["ok"], sent), (False, []))
-reply, sent, _slept = pair([desk(LAYOUT)], dev=devices.DUO)
+reply, sent, _slept, _order = run(wireless.action_pair, [desk(LAYOUT)], ["answered"],
+                                  dev=devices.DUO)
 check("a desk whose receivers are unmeasured refuses by name", (reply["ok"], sent), (False, []))
 check_in("the Duo", "RODECaster Duo", reply["message"])
 
-
-
-def unpair(reads, name="Wireless1", dev=pro2):
-    """`action_unpair` against a desk that answers each model read with the next of `reads`."""
-    sent, queue = [], list(reads)
-
-    def read(**_k):
-        return queue.pop(0) if len(queue) > 1 else queue[0]
-    with as_device(dev), on_layout(lf.PRO2_177_PID0092), patched(
-            (wireless.rcp_read, {"read_model_stable": read}),
-            (wireless.rcp_transfer, {"send_record": sent.append}),
-            (wireless.time, {"sleep": lambda _s: None})):
-        return wireless.action_unpair(name), sent
-
-
 print("\nUNPAIRING: the transmitter's serial as the request, then what the desk holds")
-reply, sent = unpair([desk(LAYOUT, paired=True, connected=False), desk(LAYOUT)])
+reply, sent, _slept, order = run(wireless.action_unpair,
+                                 [desk(LAYOUT, paired=True, connected=False), desk(LAYOUT)],
+                                 ["gone"])
 check_true("a desk that lets go is unpaired, with the transmitter off too", reply["ok"],
            reply["message"])
-check("one record is written", len(sent), 1)
+check("one record is written, with the listener open first", (len(sent), order),
+      (1, ["read", "listen", "send", "await", "read"]))
 path, prop, value = decode_record(sent[0])[:3]
 check("radioUnpair on RADIO, carrying the serial of that source's transmitter", (prop, value),
       ("radioUnpair", SERIAL))
@@ -154,14 +209,23 @@ check("at RADIO's own node", list(path),
       list(lf.load(lf.PRO2_177_PID0092).path(wireless.RADIO, "radioUnpair")))
 check_in("the reply says the source is free", "Wireless 1 has no transmitter now", reply["message"])
 
-reply, sent = unpair([desk(LAYOUT, paired=True, connected=True)])
+held = desk(LAYOUT, paired=True, connected=False)
+reply, sent, _slept, _order = run(wireless.action_unpair, [held, held, desk(LAYOUT)],
+                                  ["timeout", "gone"])
+check_true("a request the desk ignored is sent once more, and that one counts", reply["ok"]
+           and len(sent) == 2, f"{reply['message']} {len(sent)}")
+check("the same request both times", [decode_record(r)[2] for r in sent], [SERIAL, SERIAL])
+
+reply, sent, _slept, _order = run(wireless.action_unpair,
+                                  [desk(LAYOUT, paired=True, connected=True)], ["timeout"])
 check("a desk that keeps the transmitter is not called unpaired", reply["ok"], False)
 check_in("and says where it can be done", "touchscreen or in RODE's app", reply["message"])
-check("the request went out once", len(sent), 1)
+check("after two requests, not more", len(sent), wireless.UNPAIR_TRIES)
 
-reply, sent = unpair([desk(LAYOUT)])
+reply, sent, _slept, _order = run(wireless.action_unpair, [desk(LAYOUT)], ["gone"])
 check("nothing paired, nothing sent", (reply["ok"], sent), (False, []))
-reply, sent = unpair([desk(LAYOUT, paired=True)], dev=devices.DUO)
+reply, sent, _slept, _order = run(wireless.action_unpair, [desk(LAYOUT, paired=True)], ["gone"],
+                                  dev=devices.DUO)
 check("a desk whose receivers are unmeasured refuses to unpair too", (reply["ok"], sent),
       (False, []))
 
