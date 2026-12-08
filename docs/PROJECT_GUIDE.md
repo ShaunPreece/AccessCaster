@@ -1081,6 +1081,17 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   stereo links come back with it, chains follow as on a change by hand, and a source it refuses is
   named in the result. Nothing outside `devices.py` gates on the Standard-only `code_set` /
   `code_order`; `test_profiles.py` checks that.
+- **A RESTORE HAS A SCOPE (`profiles.SCOPES`).** Everything, or the setup alone: the layout, the
+  virtual fader levels and the channels, and none of MIDI, the master and output section, the
+  monitor speaker level, the output mixes, the desk's own settings or the pads. So a setup restore
+  never writes `outputMultiMode` and the desk's USB audio never re-enumerates under it. It cannot
+  be combined with the reset of a clean restore. `test_profiles` asserts the split write for write.
+- **A RESTORE ENDS BY READING THE DESK BACK (`profiles.check`)** and comparing it with the profile
+  over exactly what that scope writes, and the reply says how many settings differ and names the
+  first few. The count of writes sent proves nothing about what the desk holds. Mutes, the output
+  mix matrix and the pads are outside it, as they are outside the per-setting restore. Floats
+  within `CHECK_FLOAT_EPS` are the same setting: in simple mode the desk derives part of a chain
+  and lands a hair off what was written.
 - **CHOOSING A MIC VOICING ALSO REPLACES THE WHOLE PROCESSING CHAIN, and writing the old type back
   does NOT undo it.** Measured on a Pro II 31st August 2026: PodMic -> Dynamic moved 13 params
   (Depth, Sparkle, Punch, compressor threshold + gain, de-esser, gate threshold + range, all three EQ
