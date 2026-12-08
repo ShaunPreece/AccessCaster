@@ -673,12 +673,14 @@ def layout_codes(spec, expanded: bool) -> frozenset:
     return codes
 
 
-def restore_layout(target, spec, expanded: bool, write) -> dict:
+def restore_layout(target, spec, expanded: bool, write, inherits=()) -> dict:
     """Put a whole saved layout on the desk, writing only the faders that differ, with each
     channel's processing following it as on a change made by hand (`follow_chains`): a channel the
     layout leaves off-fader has its chain parked rather than overwritten.
 
-    `write(i, code)` performs one fader write, so the profile restore can count and pace them. A
+    `write(i, code)` performs one fader write, so the profile restore can count and pace them.
+    `inherits` is the codes whose processing the caller writes next, so a channel among them that
+    comes onto a fader with nothing parked is not reported as left on its strip's old chain. A
     link the layout removes has its record dropped, since the unlink that would take it never
     happens. Caller holds the HID lock. Returns {"refused": [(fader index, code)], "note": str}."""
     allowed = layout_codes(spec, expanded)
@@ -697,7 +699,8 @@ def restore_layout(target, spec, expanded: bool, write) -> dict:
     for pair in spec.pair_map:
         if pair in old and pair not in new:
             channels.take_link(_layout_store_key(), pair)
-    note = follow_chains(old, new, chains_before) if chains_before is not None else ""
+    note = (follow_chains(old, new, chains_before, inherits)
+            if chains_before is not None else "")
     return {"refused": refused, "note": note}
 
 

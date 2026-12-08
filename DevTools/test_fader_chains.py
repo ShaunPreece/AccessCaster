@@ -140,6 +140,10 @@ with patched(*desk(before)):
 check("nothing is written for it (we have no chain to write)",
       [w for w in WRITES if w[0] == 1], [])
 check_in("but the user is TOLD it is on whatever was there", "no stored processing", note)
+with patched(*desk(before)):
+    note = faders.follow_chains([0, 7, 2], [0, 4, 2], before, inherits=(4,))
+check("unless the caller writes its processing next, as a profile restore does",
+      "no stored processing" in note, False)
 
 print()
 print("follow_chains: a return that does not land is parked again")

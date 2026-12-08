@@ -465,9 +465,23 @@ class BackupsPage(wx.Panel):
             report(self, ("Backup deleted", "Delete failed"), result)
             self.delete.SetFocus()
         else:
+            if reply.get("ok"):
+                self._drop(backup)
             self.list.SetFocus()
             self.frame.say(reply_text(reply, done="Deleted."))
         self.section.read()
+
+    def _drop(self, backup):
+        """Take a deleted backup off the list at once, choosing its neighbour. The re-read runs on a
+        worker, and focus put on the list before it lands would be on the name just deleted."""
+        if backup not in self.backups:
+            return
+        index = self.backups.index(backup)
+        self.backups.pop(index)
+        self.list.Delete(index)
+        if not self.backups:
+            set_items(self.list, [NO_BACKUPS])
+        select(self.list, min(index, self.list.GetCount() - 1))
 
     def _on_add_pads(self, _event):
         reply = follow_job(self, "Adding SMART pads to the backup",

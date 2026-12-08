@@ -1,5 +1,6 @@
-"""END-TO-END: does "Restore setup only" put the setup back and leave the rest, and does the check
-after a restore say what the desk really holds?
+"""END-TO-END: does a profile restore put back what its scope covers and leave the rest, and does
+the check after a restore say what the desk really holds? `--scope setup` (the default) is "Restore
+setup only"; `--scope everything` is the ordinary restore, without pads.
 
 This drives the app's own actions (`profile_actions.snapshot_profile` and `restore_profile`) on the
 attached desk, with one mic channel as the thing that is moved:
@@ -7,17 +8,18 @@ attached desk, with one mic channel as the thing that is moved:
   1. the desk is saved as a profile;
   2. the mic's gain and one EQ value are changed and its fader is emptied (all three are setup),
      and the monitor speaker level is nudged (which is NOT setup);
-  3. the profile's setup is restored;
+  3. the profile is restored, in the scope asked for;
   4. the desk is read here, apart from the restore's own check: the fader layout, the gain and the
-     EQ value are as saved, the monitor level is still the nudged one, the USB mode is untouched,
-     and the restore's reply says every setting it checked matches;
+     EQ value are as saved, the monitor level is still the nudged one after a setup restore and
+     back as saved after a whole one, the USB mode is as found, and the restore's reply says every
+     setting it checked matches;
   5. with the gain moved again, `profiles.check` names that one setting and no other.
 
 REVERSIBLE. The mic's gain, EQ value and fader and the monitor level are recorded first and put
 back at the end however the run goes, and the profile it saved is deleted. Run it with the mic's
 channel not in use: for about a minute it is off its fader with a gain 1 dB out.
 
-Usage: python DevTools/test_restore_scope_live.py [--channel Mic2]
+Usage: python DevTools/test_restore_scope_live.py [--channel Mic2] [--scope setup|everything]
 """
 from __future__ import annotations
 
@@ -63,7 +65,10 @@ def wait(status, what: str) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--channel", default="Mic2")
-    mic = ap.parse_args().channel
+    ap.add_argument("--scope", default=profiles.SCOPE_SETUP, choices=profiles.SCOPES)
+    args = ap.parse_args()
+    mic, scope = args.channel, args.scope
+    whole = scope == profiles.SCOPE_EVERYTHING
     dev = devices.get_active_device()
     code = next(c["source_code"] for c in dev.ui_channels if c["name"] == mic)
 
@@ -107,12 +112,13 @@ def main() -> int:
         check("the monitor level is nudged", abs(moved["monitor"] - monitor_off) < 0.002,
               repr(moved["monitor"]))
 
-        print("-- restoring the setup only --")
-        reply = profile_actions.restore_profile(NAME, scope=profiles.SCOPE_SETUP)
+        print(f"-- restoring {'everything' if whole else 'the setup only'} --")
+        reply = profile_actions.restore_profile(NAME, scope=scope)
         check("the restore starts", reply.get("ok"), str(reply.get("message")))
         done = wait(profile_actions.profile_restore_status, "restored")
         said = str(done.get("message") or "")
-        check("the reply says it was the setup", "Restored the setup from" in said, said)
+        check("the reply says what was restored",
+              ("Restored profile" if whole else "Restored the setup from") in said, said)
         check("and that everything it read back matches", "checked match the profile" in said, said)
 
         after = read(mic)
@@ -121,9 +127,11 @@ def main() -> int:
         check("the gain is as saved", after["gain"] == start["gain"], str(after["gain"]))
         check(f"{PROP} is as saved", after["eq"] is not None
               and abs(after["eq"] - start["eq"]) <= profiles.CHECK_FLOAT_EPS, repr(after["eq"]))
-        check("the monitor level was left alone", abs(after["monitor"] - monitor_off) < 0.002,
+        want_monitor = start["monitor"] if whole else monitor_off
+        check("the monitor level is as saved" if whole else "the monitor level was left alone",
+              abs(after["monitor"] - want_monitor) < 0.002,
               f"{after['monitor']!r}, saved {start['monitor']!r}, nudged to {monitor_off!r}")
-        check("the USB mode was left alone", after["usb"] == start["usb"], str(after["usb"]))
+        check("the USB mode is as found", after["usb"] == start["usb"], str(after["usb"]))
         check("the desk kept its USB product id", devices.get_active_device().product_id
               == dev.product_id)
 
@@ -133,10 +141,10 @@ def main() -> int:
         off = read(mic)
         prof = profiles.load(NAME)["prof"]
         result = profiles.check(prof, off["blob"], off["chans"], fader_spec=dev.fader,
-                                scope=profiles.SCOPE_SETUP)
+                                scope=scope)
         label = next(c["label"] for c in dev.ui_channels if c["name"] == mic)
         check("it names that one setting and no other", result["differ"]
-              == [f"{label} gain reads {gain_off}, the profile says {start['gain']}"],
+              == [f"{label} gain reads {gain_off} decibels, the profile says {start['gain']} decibels"],
               str(result["differ"]))
         print(f"   {profiles.check_words(result)}")
     finally:

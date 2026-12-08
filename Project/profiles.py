@@ -30,6 +30,7 @@ import shutil
 import time
 
 import channels
+import desk_labels
 import desk_secrets
 import devices
 import diagnostics
@@ -40,6 +41,7 @@ import rcp_transfer
 import recorder
 import routing_schemes
 import usb_audio
+import wording
 from paths import data_path, safe_name, write_json
 from wording import count
 
@@ -584,7 +586,8 @@ def apply(prof, *, fader_spec, progress=None, scope=SCOPE_EVERYTHING) -> dict:
     # Processing, effects and faderLevel are all addressed per fader STRIP (channels._strip_index),
     # so the layout decides where each of them has to be written. Written later, every restored
     # chain lands against the OLD layout and then has the layout moved out from under it.
-    _restore_layout(rs, routing, fader_spec, expanded)
+    _restore_layout(rs, routing, fader_spec, expanded,
+                    _processing_codes(prof.get("channels") or []))
     _restore_levels(rs, routing, monitor=whole)
     _restore_channels(rs, prof.get("channels") or [])
     if whole:
@@ -594,9 +597,19 @@ def apply(prof, *, fader_spec, progress=None, scope=SCOPE_EVERYTHING) -> dict:
     return rs.result()
 
 
-def _restore_layout(rs, routing, fader_spec, expanded):
+def _processing_codes(prof_channels) -> tuple:
+    """The source codes of the channels whose processing `_restore_processing` writes."""
+    codes = {c["name"]: c["source_code"] for c in devices.get_active_device().every_ui_channel}
+    return tuple(codes[ch["name"]] for ch in prof_channels
+                 if ch.get("name") in codes
+                 and (ch.get("modules") or ch.get("params") or ch.get("advanced") is not None
+                      or ch.get("processing_on") is not None))
+
+
+def _restore_layout(rs, routing, fader_spec, expanded, processing_codes=()):
     """The fader layout, on a device with the "fader_write" cap; refused, and the user told,
-    elsewhere.
+    elsewhere. `processing_codes` is the channels whose processing the restore writes after the
+    layout (`_processing_codes`).
 
     Written by `faders.restore_layout`, gated by `faders.layout_codes` in the mode the desk is in
     once `_restore_usb_mode` has run. Empty faders and stereo links are part of the layout and come
@@ -614,7 +627,8 @@ def _restore_layout(rs, routing, fader_spec, expanded):
         res = faders.restore_layout(
             saved, fader_spec, bool(expanded),
             lambda i, code: rs.write(f"fader {i + 1}",
-                                     lambda: rcp_transfer.set_fader_source(i, code)))
+                                     lambda: rcp_transfer.set_fader_source(i, code)),
+            inherits=processing_codes)
     except Exception as exc:
         rs.refuse(f"fader layout: the desk's current layout could not be read ({exc}), "
                   f"not restored")
@@ -697,7 +711,7 @@ def _restore_channels(rs, prof_channels):
     types_now = _mic_types_now()
     for ch_i, ch in enumerate(prof_channels):
         cname = ch.get("name")
-        rs.step(f"Restoring {cname} ({ch_i + 1} of {len(prof_channels)}).")
+        rs.step(f"Restoring {ch.get('label') or cname} ({ch_i + 1} of {len(prof_channels)}).")
         if ch.get("kind") == "mic":
             if not channels.is_mic_channel(cname):
                 continue
@@ -905,11 +919,14 @@ def _same(saved, now) -> bool:
 
 
 def _said(value, names=None) -> str:
-    """A value as the sentence says it: on or off, a name where there is one, a short number."""
+    """A value as the sentence says it: on or off, a name where there is one, a short number.
+    `names` is a {value: name} map, or a function giving the words the pages use."""
     if value is None:
         return "nothing"
     if isinstance(value, bool):
         return "on" if value else "off"
+    if callable(names):
+        return names(value)
     if names is not None and value in names:
         return str(names[value])
     if isinstance(value, float):
@@ -964,7 +981,7 @@ def check(prof, blob: bytes, chans: list, *, fader_spec, scope=SCOPE_EVERYTHING)
         for i in dev.fader.level_faders:
             if i < len(saved_levels):
                 ck.same(f"fader {i + 1} level", saved_levels[i],
-                        levels[i] if i < len(levels) else None)
+                        levels[i] if i < len(levels) else None, _fader_level_words)
     now_chans = {c.get("name"): c for c in chans or []}
     lines = channels.line_level_channels()
     for ch in prof.get("channels") or []:
@@ -981,7 +998,7 @@ def _check_channel(ck, ch, now, lines):
         if not channels.is_mic_channel(ch.get("name")):
             return
         ck.same(f"{label} mic type", ch.get("mic_type"), now.get("mic_type"), channels.MIC_TYPE)
-        ck.same(f"{label} gain", ch.get("level_db"), now.get("level_db"))
+        ck.same(f"{label} gain", ch.get("level_db"), now.get("level_db"), _db_words)
         ck.same(f"{label} phantom power", ch.get("phantom"), now.get("phantom"))
         ck.same(f"{label} polarity invert", ch.get("polarity"), now.get("polarity"))
         ck.same(f"{label} instrument gain", ch.get("instrument_gain"), now.get("instrument_gain"))
@@ -990,16 +1007,20 @@ def _check_channel(ck, ch, now, lines):
             ck.same(f"{label} {eff}", fx.get(eff), fx_now.get(eff))
         for group in ("echo_params", "reverb_params"):
             for p, v in (fx.get(group) or {}).items():
-                ck.same(f"{label} {p}", v, (fx_now.get(group) or {}).get(p))
+                ck.same(f"{label} {desk_labels.EFFECT_SPOKEN.get(p, p)}", v,
+                        (fx_now.get(group) or {}).get(p), _percent_words)
     elif ch.get("name") in lines:
-        ck.same(f"{label} level", ch.get("level_db"), now.get("level_db"))
+        ck.same(f"{label} level", ch.get("level_db"), now.get("level_db"), _db_words)
     ck.same(f"{label} advanced processing", ch.get("advanced"), now.get("advanced"))
     ck.same(f"{label} processing", ch.get("processing_on"), now.get("processing_on"))
     for mod, on in (ch.get("modules") or {}).items():
-        ck.same(f"{label} {mod}", on, (now.get("modules") or {}).get(mod))
+        ck.same(f"{label} {desk_labels.MODULE_LABEL_BY_PROP.get(mod, mod).lower()}", on,
+                (now.get("modules") or {}).get(mod))
     for prop, v in (ch.get("params") or {}).items():
         if prop in channels.PRESET_FLOAT_PROPS:
-            ck.same(f"{label} {prop}", v, (now.get("params") or {}).get(prop))
+            ck.same(f"{label} {desk_labels.PROCESSING_SPOKEN.get(prop, prop).lower()}", v,
+                    (now.get("params") or {}).get(prop),
+                    lambda pos, prop=prop: desk_labels.processing_words(prop, pos))
     ck.same(f"{label} preset name", ch.get("preset_index"), now.get("preset_index"))
 
 
@@ -1011,7 +1032,7 @@ def _check_whole(ck, prof, routing, blob):
             rcp_read.keyed_value(blob, rcp_transfer.SYSTEM, "systemMidiControl"))
     if "level_write" in dev.caps and dev.fader.level_faders:
         ck.same("the monitor speaker level", routing.get("monitor_level"),
-                rcp_read.keyed_value(blob, rcp_transfer.OUTPUT, "outputMonLevel"))
+                rcp_read.keyed_value(blob, rcp_transfer.OUTPUT, "outputMonLevel"), _percent_words)
     if "output_write" in dev.caps:
         now = _master_settings(blob)
         words = {"multitrack": "multitrack recording", "processing_bypass": "raw multitrack",
@@ -1039,11 +1060,44 @@ def _check_whole(ck, prof, routing, blob):
                 ck.same(f"{spec.outputs[i][1]} type", saved, have[i] if i < len(have) else None,
                         spec.value_label)
     if "unit_settings" in dev.caps:
-        now_unit = _unit_settings(blob)
-        for prop, v in sorted((prof.get(UNIT_KEY) or {}).items()):
-            if (prop in rcp_transfer.UNIT_SETTING_SEL and prop not in UNIT_NEVER_RESTORE
-                    and isinstance(v, (int, float))):
-                ck.same(prop, v, now_unit.get(prop))
+        _check_unit(ck, prof.get(UNIT_KEY) or {}, _unit_settings(blob))
+
+
+def _check_unit(ck, saved, now):
+    """The desk's own settings: what `_restore_unit` writes, named as the Device page names them."""
+    for prop, v in sorted(saved.items()):
+        if (prop not in rcp_transfer.UNIT_SETTING_SEL or prop in UNIT_NEVER_RESTORE
+                or not isinstance(v, (int, float))):
+            continue
+        spec = desk_labels.UNIT_SETTING_BY_PROP.get(prop)
+        if spec is not None:
+            ck.same(spec["label"], v, now.get(prop),
+                    lambda value, spec=spec: desk_labels.unit_setting_words(spec, value))
+        else:
+            ck.same(UNIT_OFF_PAGE_WORDS.get(prop, prop), v, now.get(prop),
+                    _percent_words if prop == "outputBTLevel" else None)
+
+
+# The unit settings a profile restores that the Device page does not show, so desk_labels has no
+# name for them.
+UNIT_OFF_PAGE_WORDS = {"outputBTLevel": "the Bluetooth output level",
+                       "systemDateTimeDaylightSavings": "daylight saving time",
+                       "systemDateTimezone": "the time zone"}
+
+
+def _percent_words(level) -> str:
+    """A 0 to 1 level as the pages say it."""
+    return f"{wording.percent(level)} percent"
+
+
+def _fader_level_words(raw) -> str:
+    """A faderLevel, 0 to FADER_LEVEL_MAX on the wire, as the Levels page says it."""
+    return _percent_words(raw / rcp_transfer.FADER_LEVEL_MAX)
+
+
+def _db_words(db) -> str:
+    # "decibels", as desk_labels.processing_words says it, so one sentence uses one unit name.
+    return f"{_said(db)} decibels"
 
 
 def check_words(result: dict) -> str:

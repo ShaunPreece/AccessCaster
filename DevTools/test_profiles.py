@@ -766,7 +766,8 @@ check("and drops the link's record, since no unlink will take it",
 # has its processing parked rather than lost under whatever moves onto its strip.
 followed = []
 with patched((channels, {"read_chains": lambda _blob: ["chains"]}),
-             (faders, {"follow_chains": lambda old, new, before: followed.append((old, new))
+             (faders, {"follow_chains": lambda old, new, before, inherits=():
+                       followed.append((old, new))
                        or "Processing followed."})):
     with as_device(devices.PRO2), recorder(PRO2_DEFAULT, chain_follow=True):
         res_follow = profiles.apply(profile(faders=[4, -1, 2, 3, 10, 11, 7, 8, 9]),
@@ -1056,10 +1057,10 @@ off = copy.deepcopy(as_saved)
 next(c for c in off["channels"] if c["name"] == "Mic2")["level_db"] = 30
 one = checked(off, profiles.SCOPE_SETUP)
 check("a gain the desk did not take is named, with both values", one["differ"],
-      ["Mic 2 gain reads 27, the profile says 30"])
+      ["Mic 2 gain reads 27 decibels, the profile says 30 decibels"])
 check("and the sentence counts it in the singular", profiles.check_words(one),
       f"Read the desk back: 1 setting of {one['checked']} differs. "
-      "Mic 2 gain reads 27, the profile says 30.")
+      "Mic 2 gain reads 27 decibels, the profile says 30 decibels.")
 next(c for c in off["channels"] if c["name"] == "Mic2")["phantom"] = False
 next(c for c in off["channels"] if c["name"] == "Mic3")["mic_type"] = 2
 off["routing"]["faders"] = [0, 1, 2, 9, 7, 8, 3, 11, 10]
@@ -1072,7 +1073,7 @@ many = checked(off, profiles.SCOPE_SETUP)
 check("a fader is named by what it holds, a pair and an empty one included", many["differ"][:2],
       ["fader 3 reads Mic 3 + 4, the profile says Mic 3",
        "fader 7 reads no channel, the profile says Mic 4"])
-check_in("a level by its number", "fader 7 level reads 96, the profile says 100",
+check_in("a level by its number", "fader 7 level reads 76 percent, the profile says 79 percent",
          "; ".join(many["differ"]))
 check_in("a switch as on or off", "Mic 2 phantom power reads on, the profile says off",
          "; ".join(many["differ"]))
@@ -1085,7 +1086,7 @@ check("everything's check has them",
       sorted(d for d in whole["differ"] if "monitor" in d or "USB" in d or "MIDI" in d),
       ["MIDI control reads off, the profile says on",
        "USB multitrack reads Pre-Fader, the profile says Post-Fader",
-       "the monitor speaker level reads 0.4, the profile says 0.9"])
+       "the monitor speaker level reads 40 percent, the profile says 90 percent"])
 words = profiles.check_words(many)
 check_true("a long list names the first few and counts the rest",
            words.count(";") == profiles.CHECK_NAMED
@@ -1094,7 +1095,7 @@ chain_off = copy.deepcopy(as_saved)
 next(c for c in chain_off["channels"] if c["name"] == "Mic3+Mic4")["params"]["eqLowGain"] = 0.9
 check("a linked pair is checked as the channel it is, on the strip it sits on",
       checked(chain_off, profiles.SCOPE_SETUP)["differ"],
-      ["Mic 3 + 4 eqLowGain reads 0.5, the profile says 0.9"])
+      ["Mic 3 + 4 equaliser low gain reads 0 decibels, the profile says 9.6 decibels"])
 near = copy.deepcopy(as_saved)
 next(c for c in near["channels"] if c["name"] == "Mic2")["params"]["eqLowGain"] = 0.2505
 check("a float a hair off is the same setting", checked(near)["differ"], [])
@@ -1107,5 +1108,15 @@ check_in("a setup says it was the setup", "Restored the setup from Show: applied
          profiles.restore_result("Show", RES, match, profiles.SCOPE_SETUP)["message"])
 check_in("with no check the advice stays", "Open Channels, Processing or Routing",
          profiles.restore_result("Show", RES)["message"])
+
+# A channel the restore writes processing for is handed to the layout as one it looks after, so a
+# channel coming back onto a fader with nothing parked is not said to keep the strip's old chain.
+with as_device(devices.PRO2):
+    check("the channels whose processing a restore writes, by source code",
+          profiles._processing_codes([{"name": "Mic2", "params": {"eqLowGain": 0.5}},
+                                      {"name": "Mic3+Mic4", "advanced": True},
+                                      {"name": "USB1", "level_db": 0},
+                                      {"name": "Nowhere", "params": {"eqLowGain": 0.5}}]),
+          (1, 6))
 
 sys.exit(_testkit.finish())

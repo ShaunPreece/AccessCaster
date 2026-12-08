@@ -191,8 +191,11 @@ check("the as-found backup is deleted only on a second, forced yes",
 check_in("asked in the action's own words", "This is the as-found backup.", questions[-1])
 check("and its result is spoken", frame.said[-1], "Deleted Monday.")
 check_true("and the backups are read again", reads)
+check("the deleted backup leaves the list before that read lands",
+      [b["name"] for b in page.backups], ["Sunday", "Tuesday"])
+check("and its neighbour is chosen, not a name that is gone", page._chosen()["name"], "Tuesday")
 
-page.list.SetSelection(2)
+page.list.SetSelection([b["name"] for b in page.backups].index("Tuesday"))
 with patched(fakes):
     page._deleted(page._chosen(), {"ok": True, "started": True, "message": "Deleting."})
 check("a delete that started a job on the drive follows it",
