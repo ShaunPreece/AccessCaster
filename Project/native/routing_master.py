@@ -7,6 +7,7 @@ import wx.lib.scrolledpanel as scrolled
 
 import master_outputs
 import usb_audio
+import virtual_devices
 from native import a11y
 from native.calls import call
 from native.controls import AppliedChoice, Slider, Switch, percent_words
@@ -176,6 +177,8 @@ class MasterMixPage(scrolled.ScrolledPanel):
     def _build_driver(self, parent, sizer):
         """The driver's side of Expanded, read from Windows: without it a desk in Expanded with no
         driver looks the same as one that is working. Then a way to get it."""
+        if not virtual_devices.NEEDS_DRIVER:
+            return
         self.driver_text = read_only(parent, sizer, "Virtual Devices driver")
         self.install = wx.Button(parent, label="Download and install RODE's Virtual Devices driver")
         self.install_acc = a11y.describe(self.install, DRIVER_UNKNOWN)
@@ -215,6 +218,8 @@ class MasterMixPage(scrolled.ScrolledPanel):
             self.section.desk.refresh()
 
     def _show_driver(self, driver):
+        if not virtual_devices.NEEDS_DRIVER:
+            return
         text = driver.get("text") or ""
         if text != self.driver_text.GetValue():
             # Said while the page is shown: a bind landing is worth hearing.

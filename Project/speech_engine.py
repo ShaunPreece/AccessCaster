@@ -11,14 +11,22 @@ inside it may outlive it.
   - `render(text)`: `text` spoken as 16-bit mono PCM at `sample_rate`, never parsed as markup, with
     whatever silence the voice pads it with.
 
+`SCREEN_READER` is True where phrases go to the user's screen reader instead, through
+`announce(text)`, which takes any thread: then nothing is rendered or played, and no voice or
+output is offered.
+
 Each platform supplies its own.
 """
 import sys
+
+SCREEN_READER = False
 
 if sys.platform == "win32":
     from win.speech_engine import Synth, apartment
 elif sys.platform == "darwin":
     from mac.speech_engine import Synth, apartment
+elif sys.platform == "linux":
+    from linux.speech_engine import SCREEN_READER, Synth, announce, apartment
 else:
     raise ImportError(f"No speech engine for {sys.platform}: the Windows one is "
                       "win/speech_engine.py")

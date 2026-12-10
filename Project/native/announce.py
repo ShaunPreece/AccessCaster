@@ -14,6 +14,8 @@ if sys.platform == "win32":
     from native.win.uia_notify import Notifier
 elif sys.platform == "darwin":
     from native.mac.announce import Notifier
+elif sys.platform == "linux":
+    from native.linux.announce import Notifier
 else:
     raise ImportError(f"No screen reader notifications for {sys.platform}: the Windows Notifier is "
                       "native/win/uia_notify.py")

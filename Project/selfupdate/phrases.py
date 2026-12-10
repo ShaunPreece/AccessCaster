@@ -9,6 +9,7 @@ stands out.
 A version is always "version 2.64.0", never "v2.64.0", which a screen reader
 reads as "volt".
 """
+import sys
 
 # The key that checks now. THE SPOKEN SENTENCES NAME IT, because it is one
 # press from anywhere in the window. F12 is the same key in Hydra and Claudio, so it is
@@ -164,6 +165,10 @@ def not_back(version, minutes):
     `minutes` after the installer started, which should have closed it.
     Setup can still show a message of its own under /VERYSILENT, and one
     waiting for an answer is the likeliest reason."""
+    if sys.platform == "linux":
+        return (f"AccessCaster is still running {_cardinal(minutes)} minutes after "
+                f"the update to version {version} started, so the update has not "
+                "installed. Choose Install update again.")
     return (f"AccessCaster is still running {_cardinal(minutes)} minutes after "
             f"the installer for version {version} started, so the update has "
             "not installed. Setup may be showing a message of its own; if "
@@ -197,6 +202,11 @@ def update_did_not_take(running, installer_path):
     NAMES THE FILE, because the installer is still on disk and running it by
     hand is the way out. Silence here would leave somebody believing they had
     updated when they had not."""
+    if sys.platform == "linux":
+        return (f"The update did not install, and AccessCaster is still on "
+                f"version {running}. The update was downloaded and is still at "
+                f"{installer_path}; to install it yourself, unpack it and run the "
+                "install.sh inside.")
     return (f"The update did not install, and AccessCaster is still on "
             f"version {running}. The installer was downloaded and is still at "
             f"{installer_path}, if you want to run it yourself.")

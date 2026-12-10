@@ -28,11 +28,11 @@ from __future__ import annotations
 import datetime
 import os
 import shutil
-import sys
 import threading
 import time
 
 import install_handoff
+import installed
 import paths
 import settings_file
 from selfupdate import check as checks
@@ -185,7 +185,7 @@ def _auto_check_allowed() -> bool:
     the installed app from a process that is not it. Check for updates now still works there, which
     is how a published build gets tested. No key, no check: logged rather than silent, because "no
     release has happened" and "this build cannot check" look identical from outside."""
-    if not getattr(sys, "frozen", False):
+    if installed.launcher() is None:
         return False
     if not signing.is_configured():
         checker.log("no public key is built in, so no check was made")

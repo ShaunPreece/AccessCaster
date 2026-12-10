@@ -31,9 +31,10 @@ does. The automatic firmware check runs here too (`firmware_auto.ALLOWED`), on t
 
     python DevTools/simulate_desk.py --swap-after 120 --offer-firmware 1.8.0
 
-ITS DATA DIR IS %LOCALAPPDATA%\\AccessCaster-Simulated, so profiles, backups and settings made
-against it never mix with the real ones. Only one copy of AccessCaster runs at a time, so quit the
-real one first: with a copy already running, this opens that copy's window instead.
+ITS DATA DIR IS %LOCALAPPDATA%\\AccessCaster-Simulated (in ~/.local/share on Linux), so profiles,
+backups and settings made against it never mix with the real ones. Only one copy of AccessCaster
+runs at a time, so quit the real one first: with a copy already running, this opens that copy's
+window instead.
 """
 from __future__ import annotations
 
@@ -48,8 +49,11 @@ from collections import Counter, deque
 
 import _bootstrap  # puts Project/ on sys.path; import FIRST
 
-DATA_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
-                        "AccessCaster-Simulated")
+if sys.platform == "linux":
+    _BASE = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+else:
+    _BASE = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+DATA_DIR = os.path.join(_BASE, "AccessCaster-Simulated")
 # Set before the first Project import: paths.DATA_DIR is read once, at import.
 os.environ.setdefault("ACCESSCASTER_DATA_DIR", DATA_DIR)
 

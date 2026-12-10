@@ -18,7 +18,6 @@ desk unasked. The desk simulator sets it, since every write there reaches a simu
 """
 from __future__ import annotations
 
-import sys
 import threading
 import time
 
@@ -28,6 +27,7 @@ import desk_live
 import devices
 import diagnostics
 import firmware
+import installed
 import settings_file
 from selfupdate import interval
 
@@ -43,7 +43,7 @@ POLL_S = 3600
 
 NOTIFICATION_TITLE = "RODECaster firmware"
 
-ALLOWED = bool(getattr(sys, "frozen", False))
+ALLOWED = installed.launcher() is not None
 
 # Installed by tray.py: `notify(text)` raises a Windows notification that opens Device > Hardware's
 # install question when chosen. None in a DevTools run, where the notice is only logged.

@@ -29,6 +29,9 @@ if sys.platform == "win32":
 elif sys.platform == "darwin":
     from mac.rode_app import PROCESS
     from mac.rode_app import running as _running
+elif sys.platform == "linux":
+    from linux.rode_app import PROCESS
+    from linux.rode_app import running as _running
 else:
     raise ImportError(f"No process lookup for {sys.platform}: the Windows one is win/rode_app.py")
 

@@ -56,19 +56,25 @@ The AccessCaster window is simple. On the left is a tree of nine categories, fro
 - F6 moves between the tree and the page.
 [Windows] - Alt and 1 to 9 jump to a category.
 [Mac] - Command and 1 to 9 jump to a category.
+[Linux] - Alt and 1 to 9 jump to a category.
 [Windows] - Ctrl and Tab, or Ctrl, Shift and Tab, move to the next or previous page in a category. On a page with tabs, they move between the tabs instead.
 [Mac] - Control and Tab, or Control, Shift and Tab, move to the next or previous page in a category. On a page with tabs, they move between the tabs instead.
+[Linux] - Ctrl and Tab, or Ctrl, Shift and Tab, move to the next or previous page in a category. On a page with tabs, they move between the tabs instead.
 - F5 refreshes the category, fetching its current settings from the desk.
 [Windows] - F12 checks for any updates for AccessCaster.
 [Mac] - Command and W closes the window.
+[Linux] - Ctrl and Q quits AccessCaster.
 [Windows] - NVDA and End, Insert and Page Down in JAWS, or Narrator and backslash reads the status bar, which tells you anything on the desk that needs your attention, such as a pad left on or a card nearly full.
 [Mac] - The status bar, the last thing in the window, tells you anything on the desk that needs your attention, such as a pad left on or a card nearly full.
+[Linux] - The status bar, the last thing in the window, tells you anything on the desk that needs your attention, such as a pad left on or a card nearly full.
 
 [Windows] Closing the window leaves AccessCaster running in the notification area, so your keyboard shortcuts and the announcer keep working, and opening the app again brings the same window back. If you would rather closing the window quit the app, turn off Keep running in the system tray on the App settings General page.
 [Mac] Closing the window leaves AccessCaster running in the menu bar, so your keyboard shortcuts and the announcer keep working, and opening the app again brings the same window back. If you would rather closing the window quit the app, turn off Keep running in the menu bar on the App settings General page.
+[Linux] Closing the window leaves AccessCaster running in the background, so your keyboard shortcuts and the announcer keep working, and starting the app again brings the same window back. If you would rather closing the window quit the app, turn off Keep running in the background on the App settings General page.
 
 [Windows] To reach the tray icon, press Windows and B, arrow to AccessCaster, then press Enter or the Applications key. Its menu has Open AccessCaster; Announcer, ticked while spoken announcements are on; Diagnostic log, the app's record of what it sent to the desk; Check for updates; and Quit. If the desk is part-way through something, such as a restore or copying a pad's sound, AccessCaster tells you and waits rather than quitting, so the desk is not left half written.
 [Mac] To reach the menu bar icon, press VoiceOver and M twice, which moves to the menu bar's icons, arrow to AccessCaster, then press VoiceOver and Space. Its menu has Open AccessCaster; Announcer, ticked while spoken announcements are on; Diagnostic log, the app's record of what it sent to the desk; Check for updates; and Quit. If the desk is part-way through something, such as a restore or copying a pad's sound, AccessCaster tells you and waits rather than quitting, so the desk is not left half written.
+[Linux] AccessCaster has no icon on Linux. To quit, press Ctrl and Q in its window. If the desk is part-way through something, such as a restore or copying a pad's sound, AccessCaster tells you and waits rather than quitting, so the desk is not left half written.
 
 # Getting around your RODECaster
 
@@ -146,6 +152,7 @@ Each headphone output's own volume.
 
 [Windows] # Channels and Processing (Alt+1)
 [Mac] # Channels and Processing (Command+1)
+[Linux] # Channels and Processing (Alt+1)
 
 Everything for one channel at a time: its mute and solo, its input settings, and the desk's processing. There is a page for every input channel on your desk. The SMART pads mix is the odd one out: it has a mute and a solo but no processing, because the desk applies none to the pads.
 
@@ -178,6 +185,7 @@ Mic channels only: echo and reverb, each with its own switch and settings.
 
 [Windows] # Routing (Alt+2)
 [Mac] # Routing (Command+2)
+[Linux] # Routing (Alt+2)
 
 Where every sound goes, and how loud. Four pages: Output mixes, Fader assignment, Levels and Master Mix.
 
@@ -214,12 +222,14 @@ On the Master Mix page. What this computer receives is either one mixed pair, or
 * Using Expanded
 [Windows] Put music, a call, a game and your screen reader on separate faders, so you can duck the music under a guest, or keep your screen reader out of a caller's ears and out of the recording. It needs RODE's Virtual Devices driver, which the page can download and install for you after checking it is signed by RODE. While that driver is installed, the RODECaster ASIO driver stops working. The ASIO driver can also stop while Windows plays sound through the RODECaster, so a screen reader speaking through the desk's Main Stereo output may stop it even without the Virtual Devices driver. If ASIO stops working, send your screen reader to another output. Each input only appears in Windows while it is on a fader, so assign them on Fader assignment first, then choose one for each program in Windows Settings, System, Sound, Volume mixer. Going back to Standard takes them off their faders.
 [Mac] Put music, a call, a game and your screen reader on separate faders, so you can duck the music under a guest, or keep your screen reader out of a caller's ears and out of the recording. It needs RODE's Virtual Devices driver, which the page can download and install for you after checking it is signed by RODE. With USB 1 input set to Expanded, send each program to Game, Music, A or B in its own sound settings; RODE's beta driver for the Mac does this in its own app instead. The Routing page says whether the driver is installed and running, but cannot see which programs go where.
+[Linux] Put music, a call, a game and your screen reader on separate faders, so you can duck the music under a guest, or keep your screen reader out of a caller's ears and out of the recording. Linux needs no driver for this: the desk's Game, Music, Virtual A and Virtual B outputs are among your system's sound devices, and you send each program to one in your sound settings.
 
 * Master output processing
 Also on Master Mix, and it affects everyone. The Compellor evens out and glues together the whole mix, and output delay holds the outputs back by up to two seconds to line audio up with video.
 
 [Windows] # SMART pads (Alt+3)
 [Mac] # SMART pads (Command+3)
+[Linux] # SMART pads (Alt+3)
 
 Setting up the pads in every bank: what each pad does and how it behaves, your own voice effects, and jobs on the whole set of pads. To play pads from the keyboard, see the pad shortcuts on App settings, Keyboard shortcuts: the number row plays the pads of the bank the desk is on.
 
@@ -249,6 +259,7 @@ Clear all pads empties every pad except the built-in System pads. Restore the pa
 
 [Windows] # Recording (Alt+4)
 [Mac] # Recording (Command+4)
+[Linux] # Recording (Alt+4)
 
 The desk's own recorder, which writes to a memory card, or to a USB drive in the desk's second USB port. Recording started or stopped on the desk itself shows here too. The desk's internal storage holds the pad sounds and cannot take a recording.
 
@@ -278,6 +289,7 @@ Eject a card or drive before pulling it out, so nothing is lost mid-write; Recon
 
 [Windows] # CallMe (Alt+5)
 [Mac] # CallMe (Command+5)
+[Linux] # CallMe (Alt+5)
 
 CallMe lets people call your RODECaster directly, and lets you call them. Anyone with a RODECaster of their own can call your desk's code, and anyone else can call from a web browser by opening your guest link, with nothing to install. Calls go over the desk's own wifi or network cable, not this computer, and they are announced wherever you are, so you do not need to be on this page when one comes in.
 
@@ -287,6 +299,7 @@ A call cannot connect while the desk is offline or CallMe 1 is on no fader, and 
 * Current call
 [Windows] Who is calling, who you are calling, or who you are talking to, then Answer, Decline or Hang up, and Extend the call. Decline always turns a ringing call away first, so a second caller is declined rather than the guest you are with being cut off. From any program, Ctrl, Alt and Shift with C answers and with D declines or hangs up. During a call, its length and its quality are listed below.
 [Mac] Who is calling, who you are calling, or who you are talking to, then Answer, Decline or Hang up, and Extend the call. Decline always turns a ringing call away first, so a second caller is declined rather than the guest you are with being cut off. From any program, Option, Shift and Command with C answers and with D declines or hangs up. During a call, its length and its quality are listed below.
+[Linux] Who is calling, who you are calling, or who you are talking to, then Answer, Decline or Hang up, and Extend the call. Decline always turns a ringing call away first, so a second caller is declined rather than the guest you are with being cut off. From any program, Ctrl, Alt and Shift with C answers and with D declines or hangs up. During a call, its length and its quality are listed below.
 
 * The one-hour limit
 On RODE's free and standard plans a call ends after an hour unless it is extended. Five minutes before, you are told, and Extend the call, or the answer shortcut, gives it another hour. Extend calls automatically, on the Plan page, does it for you.
@@ -302,6 +315,7 @@ Your CallMe plan, the minutes left and when they reset. The free plan, CallMe Li
 
 [Windows] # Backups (Alt+6)
 [Mac] # Backups (Command+6)
+[Linux] # Backups (Alt+6)
 
 Save the whole desk and put it back later: before a big change, before handing the desk to someone else, or to move between set-ups for different shows. Two pages: Backups, and Factory settings.
 
@@ -328,6 +342,7 @@ Puts every setting and every SMART pad back as the desk left the factory, includ
 
 [Windows] # Device (Alt+7)
 [Mac] # Device (Command+7)
+[Linux] # Device (Alt+7)
 
 The desk itself: how it is right now, its hardware and firmware, the settings it otherwise keeps on its touchscreen, and its wireless connections. Settings for AccessCaster itself are on App settings.
 
@@ -345,22 +360,29 @@ Switch the desk's wifi on, scan for networks and join one. The desk lists ten ne
 
 [Windows] # App settings (Alt+8)
 [Mac] # App settings (Command+8)
+[Linux] # App settings (Alt+8)
 
 Everything about AccessCaster itself rather than the desk: what it says, its keyboard shortcuts, how it starts and closes, and its own updates. None of it is in a backup of the desk. Four pages: Announcements, Keyboard shortcuts, General and Updates.
 
 * Announcements
 Speaks what happens on the desk, so you know without the touchscreen: mutes and solos with the channel's name, bank changes, channel buttons and the encoder, and anything changed on the touchscreen, such as a processing switch, a mix or which channel is on a fader. A change that moves many settings at once, like a preset, is counted rather than read out. Announce fader and monitor levels adds each level as you move it, by name. Play a tone for mute is quicker than speech but does not say which channel. Recording starting, pausing and stopping can be spoken, played as tones (one, two or three beeps) or left silent. Speak slider values as chooses how a slider with a real value is spoken, such as a channel's level, a processing setting, a pad's volume or the output delay, both in the window and when it changes on the desk: real units such as -20 decibels (the default), the percent along the slider's travel, or both, in either order. A slider that is already a percent, such as a fader level, says it once.
 
-* Voice, output and volume
-Announcements have their own voice, output and volume, separate from your screen reader. The output matters: left on the RODECaster, announcements can end up in your recording and go quiet when you solo a channel, so your computer's own speakers or headphones are usually better. Refresh voices and outputs reads both lists again after you plug something in.
+[Windows] * Voice, output and volume
+[Mac] * Voice, output and volume
+[Linux] * Tone volume
+[Windows] Announcements have their own voice, output and volume, separate from your screen reader. The output matters: left on the RODECaster, announcements can end up in your recording and go quiet when you solo a channel, so your computer's own speakers or headphones are usually better. Refresh voices and outputs reads both lists again after you plug something in.
+[Mac] Announcements have their own voice, output and volume, separate from your screen reader. The output matters: left on the RODECaster, announcements can end up in your recording and go quiet when you solo a channel, so your computer's own speakers or headphones are usually better. Refresh voices and outputs reads both lists again after you plug something in.
+[Linux] Your screen reader speaks the announcements, in its own voice, on its own output and at its own volume. Tone volume sets how loud AccessCaster's own tones are, such as the mute and recording tones, which play on your computer's default output, where your screen reader speaks. At 0 the tones are silent, and your screen reader speaks what each tone would have said, such as Muted.
 
 * Warn when the main mix clips
 [Windows] Says Main mix clipping when the desk's main mix reaches full scale. It listens to the desk as a Windows audio device, so it does not work over Remote Desktop.
 [Mac] Says Main mix clipping when the desk's main mix reaches full scale. It listens to the desk as an audio input, so macOS asks once for permission to use the microphone.
+[Linux] Says Main mix clipping when the desk's main mix reaches full scale. It listens to the desk's Main input, so GNOME shows its microphone indicator while the warning is on.
 
 * Keyboard shortcuts
 [Windows] Shortcuts that work in any program, even with this window closed, all held on the same keys, Ctrl, Alt and Shift to begin with. Add a shortcut offers over 100 commands, so anything you can do on a page can go on a key. A new install starts with seven: announcements on and off (A), mute every mic and open them again (M), start or stop a recording (R), hear the desk's state (S), bring this window to the front (O), answer a CallMe call (C), and decline or hang up (D). Each shortcut says what it did, unless you tell it not to. The mic key only reopens mics it muted itself, so it never opens a mic you had shut.
 [Mac] Shortcuts that work in any program, even with this window closed, all held on the same keys, Option, Shift and Command to begin with. Add a shortcut offers over 100 commands, so anything you can do on a page can go on a key. A new install starts with seven: announcements on and off (A), mute every mic and open them again (M), start or stop a recording (R), hear the desk's state (S), bring this window to the front (O), answer a CallMe call (C), and decline or hang up (D). Each shortcut says what it did, unless you tell it not to. The mic key only reopens mics it muted itself, so it never opens a mic you had shut.
+[Linux] Shortcuts that work in any program, even with this window closed, all held on the same keys, Ctrl, Alt and Shift to begin with. Add a shortcut offers over 100 commands, so anything you can do on a page can go on a key. A new install starts with seven: announcements on and off (A), mute every mic and open them again (M), start or stop a recording (E), hear the desk's state (S), bring this window to the front (O), answer a CallMe call (C), and decline or hang up (D). GNOME asks you to confirm new or changed keys in its Add Keyboard Shortcuts window: press Add there. You can also change them in GNOME Settings, under Apps, AccessCaster. Each shortcut says what it did, unless you tell it not to. The mic key only reopens mics it muted itself, so it never opens a mic you had shut.
 
 * Playing pads from the keyboard
 Use the SMART pad keys adds a set along the number row: 1 to 8 play the pads of the bank the desk is on (1 to 6 on a Duo), dash and equals step down and up through the banks that have pads on them, and P says what is playing and how long is left. These keys stay silent, because the pad itself is the feedback. You can also put one particular pad on a key of its own, which plays that pad whatever bank the desk is on. Playing a sound pad switches the desk's MIDI control on, because that is the only way to make the desk play a sound.
@@ -368,10 +390,12 @@ Use the SMART pad keys adds a set along the number row: 1 to 8 play the pads of 
 * General
 [Windows] Start AccessCaster when you sign in to Windows starts it in the tray, so your shortcuts work from the moment you sign in. Keep running in the system tray when the window is closed is on to begin with; switch it off and closing the window quits the app. Save this app's settings to a file keeps your shortcuts, announcement choices and CallMe contacts in one small file, to restore later or copy to another computer.
 [Mac] Start AccessCaster when you sign in to macOS starts it in the menu bar, so your shortcuts work from the moment you sign in. Keep running in the menu bar when the window is closed is on to begin with; switch it off and closing the window quits the app. Save this app's settings to a file keeps your shortcuts, announcement choices and CallMe contacts in one small file, to restore later or copy to another computer.
+[Linux] Keep running in the background when the window is closed is on to begin with; switch it off and closing the window quits the app. Save this app's settings to a file keeps your shortcuts, announcement choices and CallMe contacts in one small file, to restore later or copy to another computer.
 
 * Updates
 [Windows] AccessCaster looks for a newer version of itself once a day, or as often as you set, and never installs one without asking. Press F12, or use the tray menu, to hear what changed, then Install now, Skip this version or Later. Installing closes AccessCaster for a moment and starts it again on the new version. It only contacts updates.slightperception.com, and refuses any version that is not signed as ours. On the same schedule, AccessCaster asks a connected desk whether RODE has newer firmware, and if it has, a Windows notification tells you, once for each version. Choosing the notification opens Device, Hardware and asks whether to install it, as Install firmware there does. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
 [Mac] AccessCaster for the Mac does not look for newer versions of itself yet. Once a day, or as often as you set, it asks a connected desk whether RODE has newer firmware, and if it has, a notification tells you, once for each version. Choosing the notification opens Device, Hardware and asks whether to install it, as Install firmware there does. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
+[Linux] AccessCaster for Linux does not look for newer versions of itself. Once a day, or as often as you set, it asks a connected desk whether RODE has newer firmware, and if it has, a notification tells you, once for each version. Choosing the notification opens Device, Hardware and asks whether to install it, as Install firmware there does. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
 
 # Troubleshooting
 

@@ -16,6 +16,7 @@ import app_updates
 import clip_warning
 import desk_labels
 import speech
+import speech_engine
 from native import a11y
 from native.calls import call
 from native.controls import Choice, Slider, Switch, record_field
@@ -123,15 +124,26 @@ class AnnouncementsPage(scrolled.ScrolledPanel):
         a11y.describe(refresh, "Use after plugging in headphones or installing a voice.")
         refresh.Bind(wx.EVT_BUTTON, self._on_refresh)
         sizer.Add(refresh, 0, wx.ALL, gap(6))
+        # Where the screen reader speaks, it speaks every phrase in its own voice, on its own
+        # output and at its own volume, so the volume is the tones' alone and there is no voice or
+        # output to choose.
+        reader = speech_engine.SCREEN_READER
+        if reader:
+            for choice in (self.voice, self.output):
+                choice.control.GetContainingSizer().ShowItems(False)
+            refresh.Hide()
         # `speech.action_set_announce_volume` says each new level in the announcer's own voice, at
         # that level.
-        self.volume = Slider(self, parent, sizer, "Announcement volume", 0, 100,
+        self.volume = Slider(self, parent, sizer,
+                             speech.VOLUME_NAME, 0, 100,
                              speech.action_set_announce_volume, *self.field("volume"),
                              words=lambda v: "silent" if v == 0 else f"{v} percent")
         self.volume.slider.SetLineSize(5)
         self.volume.slider.SetPageSize(20)
-        self.volume.acc.description = (f"Announcements only. {OS_NAME}, your screen reader and "
-                                       "the desk are not affected.")
+        self.volume.acc.description = (
+            "AccessCaster's own tones only, such as the mute and recording tones. Your screen "
+            f"reader, {OS_NAME} and the desk are not affected." if reader else
+            f"Announcements only. {OS_NAME}, your screen reader and the desk are not affected.")
         self.SetupScrolling(scroll_x=False)
 
     def field(self, key):

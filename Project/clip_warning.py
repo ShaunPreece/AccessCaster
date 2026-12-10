@@ -35,11 +35,14 @@ def clip_warning_on() -> bool:
 
 
 def _main_mix_stream(found: dict):
-    """The desk's main recording endpoint, or its first recording endpoint, or None."""
-    inputs = [s for s in found.get("streams") or []
-              if s.get("flow") == meters.RECORDING]
-    main = [s for s in inputs if "main stereo" in s["name"].lower()]
-    return (main or inputs or [None])[0]
+    """The desk's main mix recording endpoint, or None. Where roles come from names, the first
+    recording endpoint stands in when none is named the main mix; where they come from the
+    hardware, nothing else is taken for it."""
+    inputs = [s for s in found.get("streams") or [] if s.get("flow") == meters.RECORDING]
+    main = [s for s in inputs if s.get("role") == "main"]
+    if main or meters.ROLES_FROM_HARDWARE:
+        return (main or [None])[0]
+    return (inputs or [None])[0]
 
 
 def _clip_start() -> str:
@@ -50,7 +53,7 @@ def _clip_start() -> str:
         return found["reason"] or "The desk's audio is not available."
     stream = _main_mix_stream(found)
     if stream is None:
-        return "The desk is offering no recording stream."
+        return "The desk is offering no main mix recording stream."
     w = meters.Watcher(stream["id"], speech.say, clip_at=CLIP_AT,
                        warn_silence=False, clip_sound=False, label="Main mix")
     if not w.start():

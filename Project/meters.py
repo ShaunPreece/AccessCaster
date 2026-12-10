@@ -12,7 +12,9 @@ Limits:
 
 The platform supplies:
   - `list_endpoints()`: every audio endpoint the system knows about, as dicts of "id", "name",
-    "flow" (`PLAYBACK` or `RECORDING`), "state" (in words) and "active". Never raises.
+    "flow" (`PLAYBACK` or `RECORDING`), "state" (in words), "active" and "role": "main" for the
+    desk's main mix input, "chat" for its Chat return input, "" for anything else or for an input
+    the platform cannot tell apart. Never raises.
   - `remote_session()`: True when this session cannot reach the console's audio devices.
   - `EndpointReader(endpoint_id)`: one endpoint held open for polling, made, read and closed on ONE
     thread. `name`; `is_capture`; `wake_failed`, True when an input's level cannot be read because
@@ -36,12 +38,21 @@ import speech
 import write_guard
 from wording import OS_NAME
 
+# Whether `list_endpoints` takes an endpoint's role from the hardware. Where it takes it from the
+# name, a caller may still fall back to another endpoint as it always has; where it takes it from
+# the hardware, an endpoint without the role is never taken for it.
+ROLES_FROM_HARDWARE = False
+
 if sys.platform == "win32":
     from win.meters import (EndpointReader, list_endpoints, read_level, remote_session,
                             write_level, write_mute)
 elif sys.platform == "darwin":
     from mac.meters import (EndpointReader, list_endpoints, read_level, remote_session,
                             write_level, write_mute)
+elif sys.platform == "linux":
+    from linux.meters import (EndpointReader, list_endpoints, read_level, remote_session,
+                              write_level, write_mute)
+    ROLES_FROM_HARDWARE = True
 else:
     raise ImportError(f"No level meters for {sys.platform}: the Windows ones are win/meters.py")
 
@@ -55,6 +66,16 @@ DESK_HINTS = ("rodecaster", "rødecaster")
 def is_desk_endpoint(name: str) -> bool:
     low = (name or "").lower()
     return any(h in low for h in DESK_HINTS)
+
+
+def named_role(name: str, flow: str) -> str:
+    """An endpoint's "role" from the name Windows or macOS gives it: "main" for the desk's Main
+    Stereo input, "chat" for its Chat input, "" for anything else."""
+    if flow != RECORDING or not is_desk_endpoint(name):
+        return ""
+    if "main stereo" in name.lower():
+        return "main"
+    return "chat" if "Chat" in name else ""
 
 
 def desk_streams() -> dict:

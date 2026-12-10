@@ -73,6 +73,9 @@ if sys.platform == "win32":
 elif sys.platform == "darwin":
     from mac.tray import (Icon, find_running, install_app_menu, open_log, open_running,
                           quit_asked_by_user, show_refusal, window_to_raise)
+elif sys.platform == "linux":
+    from linux.tray import (Icon, find_running, install_app_menu, open_log, open_running,
+                            quit_asked_by_user, show_refusal, window_to_raise)
 else:
     raise ImportError(f"No tray icon for {sys.platform}: the Windows one is win/tray.py")
 
