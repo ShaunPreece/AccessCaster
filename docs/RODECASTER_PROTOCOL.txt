@@ -782,10 +782,22 @@ Main Mix does NOT undo it; a soft reset does. Nothing reads either property, and
 every meaningful value restores exactly, so the only real hazard is that a
 kind-filtered read (values(..., "bool")) silently undercounts.
 
-LEVEL: writable only on an UNLINKED cross-point in a CUSTOM output. Writing 0.25
-gives "0.25|<anchor>" and read_matrix_levels reports level 0.25, linked False.
-RELINKING is the restore: the cell goes back to following the fader and reads
-level == anchor again. Byte-clean afterwards.
+LEVEL: on an UNLINKED cross-point in a CUSTOM output, mixLevelWithAnchor is
+written as an absolute level. Writing 0.25 gives "0.25|<anchor>" and
+read_matrix_levels reports level 0.25, linked False.
+OFFSET: on a LINKED cross-point the same write sets an offset from the fader and
+the cross-point stays linked. The desk takes the written level less the written
+anchor and adds it to the fader's position: on Game in USB 2, linked at
+"0.755906|0.755906", "0.6|0" read back "1.35591|0.755906", "-0.2|0" read back
+"0.555906|0.755906" and "0.5|0.755906" read back "0.5|0.755906", mixLink True
+each time (Pro II, fw 1.7.6, 10th December 2026). So "<offset>|0" sets the offset
+wherever the fader is. The offset is kept as the fader moves: Music in
+Headphone 2 read "0.115718|0.11811", then "0.225954|0.228346" after its fader
+moved. A level above 1 is stored as written.
+An unlink keeps the level the cross-point is at, offset included ("0.655905" with
+the anchor at "0.755906"), and clears mixLink on a source on a fader.
+RELINKING is the restore: the cell goes back to following the fader with no
+offset and reads level == anchor again. Byte-clean afterwards.
 
 MUTING A CHANNEL MUTES ITS WHOLE MATRIX ROW. channelOutputMute on a strip also sets
 mixMute on all 13 cross-points for that source (13 = the row stride), and clearing

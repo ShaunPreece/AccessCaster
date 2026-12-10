@@ -65,7 +65,6 @@ def _levels(blob: bytes) -> dict:
         auto_mute={which: master_outputs.auto_mute(blob, which) for which in auto_mute},
         headphone_types=master_outputs.headphone_types(blob),
         model={"faders": list(faders.active_faders().level_faders),
-               "monitor_mix": output_mixes.monitor_mix_model(),
                "auto_mute": [[which, spec["label"]] for which, spec in auto_mute.items()],
                "headphones": {
                    "outputs": [lab for _sel, lab in phones.outputs],

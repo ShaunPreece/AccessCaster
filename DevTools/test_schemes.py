@@ -42,6 +42,7 @@ class capture_writes:
             "set_output_routing": lambda o, m: log.append(("mode", o, m)),
             "set_cross_point_excluded": lambda o, s, ex: log.append(("xpt", o, s, ex)),
             "set_cross_point_level": lambda o, s, v: log.append(("level", o, s, round(v, 3))),
+            "set_cross_point_offset": lambda o, s, v: log.append(("offset", o, s, round(v, 3))),
             "set_cross_point_linked": lambda o, s, linked: log.append(("link", o, s, linked))}))
         self._patch.__enter__()
         return self
@@ -57,6 +58,9 @@ class capture_writes:
 
     def levels(self):
         return [e for e in self.log if e[0] == "level"]
+
+    def offsets(self):
+        return [e for e in self.log if e[0] == "offset"]
 
 
 # --- a synthetic model blob carrying a full matrix ------------------------------------------------
@@ -135,8 +139,56 @@ check("so is one at its first step ('0.00787401|0.00787402')",
       scheme["outputs"]["Headphone1"]["sources"]["Mic3"], {"excluded": False, "linked": True})
 check("and one a rounding above the bottom ('9.87202e-08|0')",
       scheme["outputs"]["Headphone1"]["sources"]["Mic4"], {"excluded": False, "linked": True})
-check("a cell that will not parse is still two Nones",
-      rcp_read.decode_level_cell("abc|0"), {"level": None, "linked": None})
+check("a cell that will not parse is all Nones",
+      rcp_read.decode_level_cell("abc|0"),
+      {"level": None, "anchor": None, "linked": None, "offset": None})
+
+print("\nDECODE: mixLink decides linked, and a linked cell may sit at an offset")
+# Cells as a Pro II on fw 1.7.6 reports them.
+decoded = rcp_read.decode_level_cell("0.115718|0.11811", True)
+check("a linked cell away from its fader is still linked", decoded["linked"], True)
+check("and its offset is level less anchor", round(decoded["offset"], 4), -0.0024)
+check("a linked cell at its fader has no offset",
+      rcp_read.decode_level_cell("0.755906|0.755906", True)["offset"], 0.0)
+check("an unlinked cell has a level of its own and no offset",
+      rcp_read.decode_level_cell("0.76|1", False),
+      {"level": 0.76, "anchor": 1.0, "linked": False, "offset": None})
+check("without mixLink, level equal to anchor is all there is to go on",
+      rcp_read.decode_level_cell("0.115718|0.11811")["linked"], False)
+
+print("\nCAPTURE: with mixLink in the grid, a linked source keeps its offset")
+# The same desk with each cross-point's mixLink, and Chat (source 8) in Headphone 1 linked at an
+# offset of -0.15 from its fader, which the level alone would read as unlinked.
+CHAT_SRC = 8
+linked_parts = []
+for i in range(devices.PRO2.matrix.cell_count):
+    s, o = divmod(i, devices.PRO2.matrix.row_stride)
+    excluded, lvl = cell(o, s) if s in PRO2_SOURCES and o < 11 else (False, "0|0")
+    link = not (o == HP1_OUT and s == USB1_SRC)
+    if o == HP1_OUT and s == CHAT_SRC:
+        lvl = "0.6|0.75"
+    linked_parts += [(MIX, "mixDisabled", excluded), (MIX, "mixLevelWithAnchor", lvl),
+                     (MIX, "mixLink", link)]
+# Every source in the grid on a fader but Mic 4 (source 3): off a fader mixLink stays True whatever
+# the link, so there the level alone decides.
+STRIPS = [fake_model.node("CHANNEL", {"channelInputSource": code})
+          for code in PRO2_SOURCES if code != 3]
+linked_blob = fake_model.node("Rodecaster", (), STRIPS + [
+    fake_model.node("MIXMINUSES", [("outputMixMinus", m) for m in MODES]),
+    fake_model.node(MIX, [(name, value) for _block, name, value in linked_parts])])
+with as_device(devices.PRO2):
+    linked_scheme = routing_schemes.capture("offsets", linked_blob)["scheme"]
+hp1 = linked_scheme["outputs"]["Headphone1"]["sources"]
+check("the linked source at an offset records it, and stays linked",
+      hp1["Chat"], {"excluded": False, "linked": True, "offset": -0.15})
+check("the unlinked one still records its manual level",
+      hp1["USB1"], {"excluded": False, "linked": False, "level": 0.4})
+check("and one linked at its fader records no offset",
+      hp1["Mic1"], {"excluded": False, "linked": True})
+with as_device(devices.PRO2):
+    off_fader = rcp_read.read_matrix_levels(linked_blob)["levels"][HP1_OUT][3]
+check("a source on no fader is judged by its level, whatever mixLink says",
+      (off_fader["linked"], off_fader["offset"]), (True, 0.0))
 # RODE'S EXPANDED ROWS ARE IN THE SCHEME WHATEVER MODE THE DESK IS IN. The desk publishes their
 # cross-points either way, and a scheme whose shape followed the mode left a Virtual A cell behind
 # when one saved in Standard was applied in Expanded.
@@ -220,6 +272,17 @@ with as_device(devices.PRO2), capture_writes() as w:
 check("the one unlinked cross-point gets its level back", w.levels(), [("level", 0, 7, 0.4)])
 check("and it is unlinked first, or the write would be ignored",
       ("link", 0, 7, False) in w.log, True)
+
+print("\nAPPLY: a linked source's offset rides with the mix")
+offset_scheme = {"outputs": {"Headphone1": {"mode": 2, "sources": {
+    "USB1": {"excluded": False, "linked": True, "offset": -0.15}}}}}
+with as_device(devices.PRO2), capture_writes() as w:
+    routing_schemes.apply(offset_scheme, pace=0)
+check("the offset is written", w.offsets(), [("offset", 0, 7, -0.15)])
+check("after the include, whose link request clears it",
+      w.log.index(("xpt", 0, 7, False)) < w.log.index(("offset", 0, 7, -0.15)), True)
+check("and the source stays linked: no unlink, no level", (w.levels(),
+      [e for e in w.log if e[0] == "link"]), ([], []))
 
 print("\nAPPLY: a level is never written where it would not mean anything")
 main_mix = {"outputs": {"Headphone2": {"mode": 0, "sources": {
