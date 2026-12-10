@@ -383,6 +383,15 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
 --------------------------------------------------------------------------------
 ## Writing to the device
 
+- **ON LINUX hidapi MUST BE THE HIDRAW BACKEND, NEVER LIBUSB** (`linux.hid_access.binding`). The
+  libusb backend claims the desk's USB interface for one handle, which the listener and every
+  request cannot share, and can disturb the desk's audio interfaces. PyPI's cython-hidapi links its
+  `hid` module to libusb and ships the hidraw backend as `hidraw`; a distribution's python-hidapi
+  (Arch) links `hid` itself to libhidapi-hidraw. So `hidraw` is taken first, then a `hid` that has
+  mapped no libusb library, and a libusb one is refused. The kernel gives every hidraw handle its
+  own copy of each report, so handles share the desk (`linux/hid_access.py`). The desk's pad
+  storage is a FAT block device on its USB device (interface 8); Linux keeps it after transfer
+  mode ends, so `desk_drives.dismount` lets go of it before then.
 - **NOTHING IS WRITTEN TO A DESK UNASKED UNTIL ITS AS-FOUND QUESTION IS SETTLED** (`baseline.settled`:
   captured, declined, or never needed). The as-found backup must record the desk before this app
   changes anything, and a desk met for the first time is only offered it once the window reads it.
@@ -1209,8 +1218,9 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   position.** So an excluded cell always reads back "unlinked at some number", that number is inert,
   and it drifts as the faders move. `routing_schemes.capture` records nothing but `excluded` for
   such a cell; recording the level made a clean restore fail its own read-back.
-- **`linked` is inferred from level == anchor**, so it is unreliable for the moment right after an
-  unlink (the unlink makes them equal). Fine on a settled desk, wrong as a post-write read-back.
+- **For a source off a fader, `linked` is inferred from level == anchor**, so it is unreliable for
+  the moment right after an unlink (the unlink makes them equal). Fine on a settled desk, wrong as
+  a post-write read-back.
 - **A CROSS-POINT WHOSE CHANNEL IS OFF-FADER CANNOT BE SEEN TO RELINK, AND THAT IS PERMANENT.** The
   level is republished by the FADER, so with no fader carrying that channel the level and the
   anchor stay wherever they were parted and the inference reads unlinked for good. Measured on the
@@ -1341,12 +1351,19 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   pairing the desk's own UI cannot make.
 - **`inputInstrumentGain` IS a stored setting**, though: selecting Instrument sets it to 20 and
   switching away does not clear it.
-- **`mixLink` IS NOT PER-CROSS-POINT LINK STATE, and the direct test is the proof rather than the
-  counts.** Unlink an INCLUDED cross-point at a manual level and `mixLink` stays True (measured on
-  the Pro II: Headphone 1 x Mic 3 unlinked at 0.5, `mixLink` True throughout). What it actually
-  tracks is EXCLUSION: measured across all 390 cells it was False on exactly the 16 excluded ones
-  and True on every other, with no cell False and included. Keep the level-vs-anchor inference; it
-  is the only thing that reports a manual unlink.
+- **`mixLink` IS THE LINK STATE FOR A SOURCE ON A FADER, AND NOTHING FOR ONE OFF A FADER.** Off a
+  fader an unlink leaves `mixLink` True (Headphone 1 x Mic 3 unlinked at 0.5, Mic 3 on no fader,
+  `mixLink` True throughout). On a fader it follows the link: Game in USB 2, on a fader, read
+  `mixLink` False after an unlink and True after the relink, and a desk configured from RODE's app
+  held cells unlinked and included with `mixLink` False (Mic 1 in Bluetooth `'0.76|1'`, the SMART
+  pads in USB 1 `'0.700787|0.700787'`), a Pro II on fw 1.7.6, 10th December 2026.
+  `rcp_read.read_matrix_levels` therefore takes `mixLink` for a source on a fader and the
+  level-vs-anchor inference for one off a fader. **Level against anchor cannot decide on its own**:
+  a LINKED cross-point can sit at an OFFSET from its fader (RODE's "offset levels that are relative
+  to the main mix fader"), level != anchor and still following it (Music in Headphone 2
+  `'0.115718|0.11811'`, and after its fader moved `'0.225954|0.228346'`, the offset kept), and an
+  unlinked one can sit exactly at its old fader position. Read as unlinked, an offset loses its
+  link in any mix scheme captured from it.
   **The counts argument that used to stand here was not evidence** - "True on 383 of 390 while the
   inference says 114" looks damning until you look at the 221 the two disagree about, and every one
   of them is `'-1|0'`: a placeholder cell for a source slot the desk does not fill. The grid is 30
@@ -1876,6 +1893,13 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
 
 ## AccessCaster's own updates
 
+- **A LINUX COPY IS INSTALLED, NOT FROZEN** (`installed.py`). The installer writes `installed.json`
+  beside the installed `tray.py`, naming its launcher; autostart, the update check and the
+  automatic firmware check ask `installed.launcher()` rather than `sys.frozen`. Its update is the
+  `linux-x64` track's tarball, unpacked and handed to its `install.sh --update`, which asks the
+  running copy to quit through its socket (`quit`, the same user only, through `request_quit`),
+  waits for the lock and swaps the version in. The app uses the system's wxPython, PyGObject and
+  hidapi, never bundled ones, so GTK's accessibility is the system's own.
 The scheme is shared with two other apps, Hydra and Claudio, which read the same signed index from
 the same bucket: `selfupdate/` is a copy of Claudio's port, and `selfupdate/versions.py` is kept
 verbatim against the publishing tool's own copy. When to ask and who is told is `app_updates.py`.
@@ -2001,9 +2025,28 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   `wx.dataview` draws its own, and the slider is drawn by the app (below). **On macOS the roles
   reverse:** VoiceOver cannot enter a `wx.TreeCtrl` or a drawn control, and operates
   `wx.dataview.DataViewCtrl` (an NSOutlineView) and `wx.Slider` (an NSSlider) like any Mac
-  control (24th November 2026, `DevTools/probe_mac_voiceover.py`). Reach the tree only through
-  `CategoryTree`'s own methods, never a wx tree call, or the other platform's breaks. Every other
-  control the window uses is the system's own on both.
+  control (24th November 2026, `DevTools/probe_mac_voiceover.py`). **Linux is as macOS:** on GTK 3
+  a `wx.TreeCtrl` and a drawn control are each one nameless panel to AT-SPI, and the
+  `DataViewCtrl` is a GtkTreeView, the slider a GtkScale (measured with an AT-SPI reader on a
+  private display and accessibility bus, wxPython 4.2.5, GTK 3.24, 10th December 2026). Reach the
+  tree only through `CategoryTree`'s own methods, never a wx tree call, or the other platform's
+  breaks. Every other control the window uses is the system's own on all three.
+- **ON LINUX THE TREE MOVES BY GTK'S CURSOR, NOT BY wx's SELECTION** (`native/linux/tree_keys.py`).
+  `DataViewCtrl.Select` and `SetCurrentItem` leave GTK's keyboard cursor where it was, so the next
+  arrow key moves from the old row: `OutlineTree._select_node` sets the cursor itself, by a path
+  built from the tree's own indices. Right and Left are GTK's own keybinding signals
+  (`expand-collapse-cursor-row`, `select-cursor-parent`), because GTK binds the bare keys to moving
+  between columns. And a branch's pages are announced to the model (`ItemAdded` per child) when
+  the branch is added, or GTK cannot expand it.
+- **ON LINUX `GetHandle()` IS AN X WINDOW ID, NOT A WIDGET.** GTK given it crashes the process.
+  `GetGtkWidget()` is the widget (pass `int()` of the sip pointer); a control that scrolls is a
+  GtkScrolledWindow around the widget the screen reader reads (`native/linux/atk.py`).
+- **A LINUX SLIDER'S VALUE IN WORDS IS AtkValue's TEXT, from a `Gtk.ScaleAccessible` subclass set
+  as every GtkScale's accessible type before any window exists** (`native/linux/a11y.py`). ATK has
+  no setter for a native object's value text; the screen reader reads it from AtkValue, and GTK
+  reports each value change itself, so `changed` adds nothing.
+- **A GTK TAB CONTROL GIVES UP THE FOCUS ON CONTROL+TAB**, where Windows' switches tabs, so on Linux
+  `MainFrame` switches the page's tabs and puts the focus on the tab (`frame.TABS_ON_CONTROL_TAB`).
 - **NO `wx.Simplebook` OR `wx.Notebook` TO SWITCH THE PAGES.** Both move the focus into each page
   they show, which pulls it out of the Categories tree on every arrow press. `MainFrame._show`
   shows and hides the pages itself.
@@ -2267,6 +2310,12 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 
 ## Screen reader, wording and speech
 
+- **ON LINUX THE SCREEN READER SPEAKS EVERY PHRASE** (`speech_engine.SCREEN_READER`). A phrase is an
+  AT-SPI announcement raised from the application (ATK's `announcement` signal on its root), which
+  an AT-SPI screen reader speaks with no window open; Linda 2026.3.1 speaks it from any
+  application except while the screen is locked. So there is no voice or output to choose, and
+  the volume setting is the cues' alone (`speech.VOLUME_NAME`). A tone volume of 0 refuses cues,
+  so their words are spoken: it silences the tones, never what they stand for.
 - **DEVICE AND BACKUPS ARE THE UNIT'S; APP SETTINGS (Alt+8) IS ACCESSCASTER'S.** A new preference of
   the app goes on App settings, never on a unit page, and none of its pages reads the desk.
 - **NO QUOTE MARKS AROUND A NAME IN ANY MESSAGE.** A quote straight after a digit is read as a
@@ -2443,6 +2492,17 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 
 ## Metering and Windows audio
 
+- **AN ENDPOINT'S ROLE IS "main", "chat" OR NOTHING, AND ON LINUX IT COMES FROM THE HARDWARE**
+  (`meters.list_endpoints`). Linux names the Chat return "RODECaster Pro II Microphone" and the
+  main mix "RODECaster Pro II Main" (the ALSA UCM profile), so a name rule finds neither; the role
+  is read from the ALSA device and the profile description. Where roles come from the hardware
+  (`meters.ROLES_FROM_HARDWARE`) nothing else is taken for the main mix; Windows and macOS keep the
+  clip warning's first-input fallback.
+- **A LINUX METER NEVER FALLS BACK TO ANOTHER SOURCE.** WirePlumber connects a stream whose target
+  has gone to the default source (a game controller's microphone, on the machine measured), so a
+  reader asks `node.dont-fallback`, checks the connected device against its target and raises when
+  they differ, and a vanished node makes `peak()` raise. A peak is the maximum since the last
+  poll, where WASAPI's covers only its last period.
 - **A SPOKEN LEVEL IS THE LOUDEST SINCE THE LAST ONE SPOKEN, NEVER `peak_hold`** (`meters.Watcher`).
   The hold falls under 1 dB a second, so it went on reading a voice for half a minute after it
   stopped. Below `meters.QUIET` (-50 dBFS) a check says "quiet" once, then nothing.
@@ -3046,6 +3106,14 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 
 ## Global keyboard shortcuts
 
+- **ON LINUX THE DESKTOP GRANTS THE SHORTCUTS, through the XDG GlobalShortcuts portal**
+  (`linux/hotkeys.py`). Its first call registers the app id (`linux.APP_ID`), which needs the
+  installed `.desktop` file of that name, or the portal refuses. A new or changed shortcut opens
+  GNOME's "Add Keyboard Shortcuts" window, which the user confirms; keys stored there win over the
+  app's, a key GNOME already uses is accepted and never fires (so the app reads GNOME's own
+  keybindings and flags one), and a held key repeats Activated until Deactivated. The shortcut id
+  carries its combination, so a change made in the app is a new id GNOME asks about. Ctrl+Alt+Shift
+  with R is GNOME's screen recording, so the Record default is E on Linux.
 - **A TOGGLE SHORTCUT REFUSES WHEN IT CANNOT READ THE STATE** (`commands._channel_read`, `_run_out`,
   `_run_unit`). It writes the opposite of what it read, so a failed read taken as "off" turns on
   what the press meant to turn off.
@@ -3310,8 +3378,9 @@ shared one; a new copy is how they drifted apart the first time.
 - **A CHANGE IS A VALUE DIFFERENT FROM `push.was`, never a push alone.** The desk re-pushes values
   it already had, and this app's own writes reach the desk model before the desk echoes them, so
   the echo arrives with `was` equal to the value and is not spoken over the window's own reply.
-- **AN UNLINKED CROSS-POINT IS A SEND, NOT ITS FADER.** `mixLevelWithAnchor` with level and anchor
-  equal follows the fader; unequal, it is that source's level in that one output. Read as a fader,
+- **AN UNLINKED CROSS-POINT IS A SEND, NOT ITS FADER.** A linked cross-point follows the fader, its
+  anchor being the fader's level whatever offset it carries; an unlinked one is that source's level
+  in that one output. Read as a fader,
   a send of Mic 3 to Headphone 4 is announced as Mic 3's own level.
 - **A FADER'S SOURCE CHANGING PUSHES THE LEVELS OF THE NEW LAYOUT**, which read as movements ("100
   percent, Bluetooth", "0 percent, Bluetooth"). For `_LAYOUT_QUIET_S` after `channelInputSource`

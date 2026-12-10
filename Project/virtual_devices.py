@@ -40,6 +40,10 @@ import diagnostics
 from paths import data_path
 from wording import OS_NAME
 
+# Whether Expanded's inputs need RODE's driver here at all. Where they do not, nothing about the
+# driver is shown or said.
+NEEDS_DRIVER = True
+
 if sys.platform == "win32":
     from win.virtual_devices import (SEES_BINDING, default_to_system as _default_to_system,
                                      driver_state, hold_default, park_default, service_state,
@@ -48,6 +52,11 @@ elif sys.platform == "darwin":
     from mac.virtual_devices import (SEES_BINDING, default_to_system as _default_to_system,
                                      driver_state, hold_default, park_default, service_state,
                                      sync_endpoints, virtual_endpoint_counts, watch_endpoints)
+elif sys.platform == "linux":
+    from linux.virtual_devices import (NEEDS_DRIVER, SEES_BINDING,
+                                       default_to_system as _default_to_system,
+                                       driver_state, hold_default, park_default, service_state,
+                                       sync_endpoints, virtual_endpoint_counts, watch_endpoints)
 else:
     raise ImportError(f"No virtual devices for {sys.platform}: the Windows ones are "
                       "win/virtual_devices.py")
@@ -65,6 +74,9 @@ class DriverStatus:
 
     def phrase(self) -> str:
         """One sentence for a person, in the order the checks fail."""
+        if not NEEDS_DRIVER:
+            return (f"{OS_NAME} needs no driver for Expanded: Game, Music, A and B are among its "
+                    "own sound devices.")
         if not SEES_BINDING:
             return _app_phrase(self)
         if not self.installed:
@@ -291,7 +303,8 @@ def describe(expanded: Optional[bool] = None) -> dict:
             "virtual_active": active, "virtual_total": total, "text": text}
 
 
-__all__ = ["BIND_HISTORY_NAME", "CONNECT_WAIT_S", "FADERS_MISSING", "SEES_BINDING", "DriverStatus",
+__all__ = ["BIND_HISTORY_NAME", "CONNECT_WAIT_S", "FADERS_MISSING", "NEEDS_DRIVER", "SEES_BINDING",
+           "DriverStatus",
            "Outcome",
            "Parking", "default_to_system", "describe", "keep_parked", "park_output", "read_status",
            "reconcile", "record_bind", "service_state", "wait_connected", "watch_endpoints"]

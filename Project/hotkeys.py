@@ -48,6 +48,14 @@ The platform supplies:
     alive and whether the caller is it. Only on the pump, `register(hotkey_id, flags, code)` (False
     when the system refuses the combination) and `unregister_all()`. `press(hotkey_id)` is called
     on the pump when a registered combination is pressed; a held key calls it once.
+
+A SYSTEM THAT ANSWERS LATER (Linux's desktop portal, where GNOME asks the user before it grants a
+key, and stores keys the user can change in its own settings) gives a pump with `bind(entries)` in
+place of `register`. `_apply_now` hands it every enabled shortcut at once as [(hotkey id, command,
+label, flags, code)] and takes back {hotkey id: (problem, keys)} for what is known now; the pump
+later calls `answered` with more of the same, on the pump thread. `problem` is "" or a sentence
+saying why the shortcut does not work, and `keys` is (modifier ids, key name), the combination the
+system says the shortcut is really on, or None.
 """
 
 from __future__ import annotations
@@ -61,6 +69,8 @@ if sys.platform == "win32":
     from win.hotkeys import DEFAULT_MODS, KEY_CODES, MODIFIERS, Pump
 elif sys.platform == "darwin":
     from mac.hotkeys import DEFAULT_MODS, KEY_CODES, MODIFIERS, Pump
+elif sys.platform == "linux":
+    from linux.hotkeys import DEFAULT_MODS, KEY_CODES, MODIFIERS, Pump
 else:
     raise ImportError(f"No global hotkeys for {sys.platform}: the Windows one is win/hotkeys.py")
 
@@ -186,7 +196,11 @@ class HotkeyManager:
         self._enabled = True          # the master switch; off unregisters everything
         self._mods = list(DEFAULT_MODS)   # the chord every shortcut is held on
         self._pump = Pump(self._apply_now, self._pressed)
+        self._answers_later = hasattr(self._pump, "bind")
+        if self._answers_later:
+            self._pump.answered = self._answered
         self._registered = {}         # hotkey id -> shortcut id; touched only on the pump
+        self._system_keys = {}        # shortcut id -> (mods, key) the system says it is on
         # reload() waits for the pump to apply its request, so a caller reading `_status` straight
         # afterwards sees the result of ITS binding rather than the previous one.
         self._applied = threading.Condition()
@@ -342,6 +356,9 @@ class HotkeyManager:
             refused = [s for s in self._shortcuts if self._status.get(s["id"])]
         if not refused:
             return ""
+        if self._answers_later:
+            return (f"{len(refused)} could not be used: "
+                    + join_and([self._labeller(s["command"]) for s in refused]) + ".")
         return (f"{len(refused)} could not be used, because another program holds "
                 f"{'it' if len(refused) == 1 else 'them'}: "
                 + join_and([self._labeller(s["command"]) for s in refused]) + ".")
@@ -465,14 +482,18 @@ class HotkeyManager:
             enabled = self._enabled
             rows = [dict(s) for s in self._shortcuts]
             status = dict(self._status)
+            system = dict(self._system_keys)
         out = []
         for s in rows:
+            # The combination the system says it is on, where it says, else the one chosen here.
+            keys = system.get(s["id"]) if enabled and s.get("enabled") else None
+            combo = combo_text(*keys) if keys else combo_text(s.get("mods"), s.get("key", ""))
             out.append({
                 "id": s["id"], "command": s["command"],
                 "label": self._labeller(s["command"]),
                 "mods": list(s.get("mods") or []), "key": s.get("key", ""),
                 "enabled": bool(s.get("enabled")), "speak": bool(s.get("speak", True)),
-                "combo": combo_text(s.get("mods"), s.get("key", "")),
+                "combo": combo,
                 "problem": status.get(s["id"], ""),
             })
         return {"ok": True, "enabled": enabled,
@@ -519,7 +540,10 @@ class HotkeyManager:
         A registration the system REFUSES is recorded against the shortcut that caused it and shown on
         the page. That is the whole reason system registration is the right mechanism: the clash is
         reported at binding time instead of the shortcut silently doing nothing when you press
-        it."""
+        it.
+
+        A pump that answers later (see the module docstring) is given every shortcut at once, and
+        what it cannot say yet is filled in by `_answered`."""
         with self._applied:
             gen = self._requested_gen
         self._pump.unregister_all()
@@ -529,6 +553,7 @@ class HotkeyManager:
             enabled = self._enabled
             rows = [dict(s) for s in self._shortcuts]
         status = {}
+        entries = []
         for i, s in enumerate(rows):
             sid = s["id"]
             if not enabled:
@@ -543,18 +568,44 @@ class HotkeyManager:
                 status[sid] = problem
                 continue
             hk_id = i + 1
-            if self._pump.register(hk_id, flags, code):
+            if self._answers_later:
+                registered[hk_id] = sid
+                status[sid] = ""
+                entries.append((hk_id, s["command"], self._labeller(s["command"]), flags, code))
+            elif self._pump.register(hk_id, flags, code):
                 registered[hk_id] = sid
                 status[sid] = ""
             else:
                 status[sid] = (f"{OS_NAME} would not accept "
                                f"{combo_text(s.get('mods'), s.get('key'))}: another program is "
                                f"already using it. Choose a different key.")
+        system = {}
+        if self._answers_later:
+            for hk_id, (problem, keys) in self._pump.bind(entries).items():
+                sid = registered.get(hk_id)
+                if sid is not None:
+                    status[sid] = problem
+                    if keys:
+                        system[sid] = keys
         with self._lock:
             self._status = status
+            self._system_keys = system
         with self._applied:
             self._applied_gen = max(self._applied_gen, gen)
             self._applied.notify_all()
+
+    def _answered(self, answers: dict) -> None:
+        """A pump's later answer, {hotkey id: (problem, keys)}, on the pump thread."""
+        with self._lock:
+            for hk_id, (problem, keys) in answers.items():
+                sid = self._registered.get(hk_id)
+                if sid is None:
+                    continue
+                self._status[sid] = problem
+                if keys:
+                    self._system_keys[sid] = keys
+                else:
+                    self._system_keys.pop(sid, None)
 
     def _fire(self, shortcut_id: str) -> None:
         """Run a shortcut OFF the pump thread, so a device write cannot delay the next press.

@@ -9,7 +9,8 @@ import virtual_devices as vd
 from _testkit import check, check_true, patched
 from wording import OS_NAME
 
-# Where the binding can be seen (Windows), whatever runs this.
+# Where a driver is needed and its binding can be seen (Windows), whatever runs this.
+vd.NEEDS_DRIVER = True
 vd.SEES_BINDING = True
 st = vd.DriverStatus(installed=True, running=True, connected=True, desk="RØDECaster Pro II (GV0064612)")
 check_true(st.phrase(), st.phrase().startswith("RODE's Virtual Devices driver is connected to the RØDECaster"))

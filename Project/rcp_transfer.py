@@ -365,6 +365,27 @@ def set_cross_point_level(output_index: int, source_index: int, level: float,
                     cross_point_level_value(level))
 
 
+def cross_point_offset_value(offset: float) -> str:
+    """mixLevelWithAnchor's value for a LINKED cross-point's offset from its fader: '<offset>|0'.
+    The desk takes a level written to a linked cross-point as the written level less the written
+    anchor, added to the fader's position, and keeps the cross-point linked, so this sets the
+    offset wherever the fader is."""
+    offset = max(-1.0, min(1.0, float(offset)))
+    text = f"{offset:.4f}".rstrip("0").rstrip(".")
+    return f"{text if text not in ('', '-', '-0') else '0'}|0"
+
+
+def set_cross_point_offset(output_index: int, source_index: int, offset: float,
+                           allow_inferred: bool = False) -> int:
+    """Set a LINKED cross-point's offset from its channel fader, -1..1 of the fader's travel. The
+    output must be in Custom mode and the cross-point linked; on an unlinked one the same write is
+    an absolute level, so link it first (set_cross_point_linked(..., True), which clears any
+    offset)."""
+    _check_cross_point(output_index, source_index, allow_inferred)
+    return write_at(cross_point_key(output_index, source_index), "mixLevelWithAnchor", "str",
+                    cross_point_offset_value(offset))
+
+
 # --- FADER ASSIGNMENT (which channel sits on which fader) ---------------------
 # The fader layout IS the channelInputSource vector: position = fader (0-based), value = the source
 # CODE on that fader. The app reorders by writing channelInputSource on CHANNEL[fader index]; no

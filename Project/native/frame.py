@@ -47,6 +47,11 @@ SECTION_MOD = wx.MOD_CONTROL if sys.platform == "darwin" else wx.MOD_ALT
 PAGE_MOD = wx.MOD_RAW_CONTROL
 # Command+W closes a window in every Mac app; wx only gives it one through a menu.
 CLOSE_ON_COMMAND_W = sys.platform == "darwin"
+# A GTK tab control moves the focus out of itself on Control+Tab, where Windows' switches tabs. So
+# on Linux the window switches them, and puts the focus on the tab, which reads the tab's name.
+TABS_ON_CONTROL_TAB = sys.platform == "linux"
+# Control+Q quits a GNOME app. With no icon on Linux, the window is the only place to quit from.
+QUIT_ON_CONTROL_Q = sys.platform == "linux"
 
 # The sections in tree order, which is also their SECTION_MOD+digit.
 SECTIONS = [
@@ -267,12 +272,16 @@ class MainFrame(Speaker, wx.Frame):
 
     def _in_tabs(self):
         """Whether the focus is in a page's tab control, where Ctrl+Tab is the tab control's."""
+        return self._tabs() is not None
+
+    def _tabs(self):
+        """The tab control the focus is in, or None."""
         window = wx.Window.FindFocus()
         while window is not None and window is not self:
             if isinstance(window, wx.Notebook):
-                return True
+                return window
             window = window.GetParent()
-        return False
+        return None
 
     def _first_focusable(self, window):
         for child in window.GetChildren():
@@ -313,12 +322,20 @@ class MainFrame(Speaker, wx.Frame):
         if key == wx.WXK_F12 and mods == wx.MOD_NONE:
             self.check_updates()
             return
-        if (key == wx.WXK_TAB and mods in (PAGE_MOD, PAGE_MOD | wx.MOD_SHIFT)
-                and not self._in_tabs()):
-            self._step_page(-1 if mods & wx.MOD_SHIFT else 1)
-            return
+        if key == wx.WXK_TAB and mods in (PAGE_MOD, PAGE_MOD | wx.MOD_SHIFT):
+            tabs = self._tabs()
+            if tabs is None:
+                self._step_page(-1 if mods & wx.MOD_SHIFT else 1)
+                return
+            if TABS_ON_CONTROL_TAB:
+                tabs.AdvanceSelection(not mods & wx.MOD_SHIFT)
+                tabs.SetFocus()
+                return
         if CLOSE_ON_COMMAND_W and key == ord("W") and mods == wx.MOD_CONTROL:
             self.Close()
+            return
+        if QUIT_ON_CONTROL_Q and key == ord("Q") and mods == wx.MOD_CONTROL:
+            wx.CallAfter(self._quit_app)
             return
         if mods == SECTION_MOD and ord("1") <= key <= ord("9"):
             index = key - ord("1")

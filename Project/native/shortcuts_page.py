@@ -5,6 +5,8 @@ them.
 legal, whether Windows accepts it): every write's reply carries the whole state (`state`), and the
 page shows that.
 """
+import sys
+
 import wx
 
 import hotkeys
@@ -12,8 +14,8 @@ import shortcuts
 from native import a11y
 from native.calls import call
 from native.dialogs import FormDialog, paragraphs, confirm
-from native.pages import (AFTER_FOCUS_MS, add_button, dip, gap, labelled, page_body, reply_text,
-                          select, set_items)
+from native.pages import (AFTER_FOCUS_MS, add_button, dip, gap, labelled, page_body, read_only,
+                          reply_text, select, set_items)
 from native.controls import Switch, set_choices
 from wording import MENU_KEY, OS_NAME
 
@@ -21,6 +23,9 @@ LIST_HINT = (f"Press Enter to edit a shortcut, Delete to delete it, or {MENU_KEY
              "options.")
 EMPTY = "You have no shortcuts yet. Press Add a shortcut to make one."
 OFF_NOTE = " Shortcuts are off, so none of these combinations is in use."
+# GNOME accepts a combination another program or GNOME itself already uses, and it then never fires.
+LINUX_NOTE = ("If a shortcut does nothing, another program or GNOME may use its keys. Change them "
+              "here.")
 
 
 def item_text(row):
@@ -63,6 +68,8 @@ class ShortcutsPage(wx.Panel):
         self.state = None            # the last `shortcuts.read_state`, or a write's `state`
         self.rows = []               # the shortcuts as listed
         sizer, parent = page_body(self)
+        if sys.platform == "linux":
+            read_only(parent, sizer, "Note", height=40, value=LINUX_NOTE)
         self.enabled = Switch(
             self, parent, sizer, "Use keyboard shortcuts", shortcuts.action_set_enabled,
             lambda: (self.state or {}).get("enabled"), lambda _on: None,

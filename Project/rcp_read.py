@@ -720,28 +720,40 @@ def read_matrix_state(blob: bytes | None = None) -> dict:
     return _read_matrix(blob, "mixDisabled", "excluded", lambda v: v is True, "the routing")
 
 
-def decode_level_cell(cell) -> dict:
-    """One mixLevelWithAnchor cell: the ASCII string 'level|anchor' (0..1). level == anchor means
-    the cross-point is LINKED (it follows the channel fader); they differ when it has been unlinked
-    at a manual level. Anything that will not parse comes back as two Nones rather than a guess.
+def decode_level_cell(cell, link=None) -> dict:
+    """One mixLevelWithAnchor cell, the ASCII string 'level|anchor', with the cross-point's
+    mixLink flag when the caller has it. Returns {"level", "anchor", "linked", "offset"}: `anchor`
+    is the source's fader position (0..1); a LINKED cross-point follows that fader, and `offset` is
+    how far its level sits from it (RODE's "offset levels that are relative to the main mix
+    fader"), 0.0 for none; an unlinked one has a level of its own and `offset` None. Anything that
+    will not parse comes back as Nones rather than a guess.
+
+    MIXLINK DECIDES, NOT THE NUMBERS. A linked cross-point with an offset reads level != anchor,
+    exactly as an unlinked one does. Only without `link` (a single pushed cell) is linked inferred
+    from level == anchor, which misses every offset.
 
     EQUAL WITHIN LINK_EPS, NOT AS TEXT. The desk formats the two halves separately, so a linked
     cross-point can differ in the last digits: a fader at the bottom reads '9.87202e-08|0' or
     '-3.00258e-06|0', and one at its first step '0.00787401|0.00787402'. Compared as text they
-    read as unlinked, a mix scheme captured then stores a manual level for them, and applying it
-    sends a real unlink: that source stops following its fader in that output."""
-    if isinstance(cell, str) and "|" in cell:
-        a, b = cell.split("|", 1)
-        try:
-            level = float(a)
-        except ValueError:
-            return {"level": None, "linked": None}
-        try:
-            linked = a == b or abs(level - float(b)) <= LINK_EPS
-        except ValueError:
-            linked = False
-        return {"level": level, "linked": linked}
-    return {"level": None, "linked": None}
+    would read as an offset, or without `link` as unlinked."""
+    empty = {"level": None, "anchor": None, "linked": None, "offset": None}
+    if not (isinstance(cell, str) and "|" in cell):
+        return empty
+    a, b = cell.split("|", 1)
+    try:
+        level = float(a)
+    except ValueError:
+        return empty
+    try:
+        anchor = float(b)
+    except ValueError:
+        anchor = None
+    same = a == b or (anchor is not None and abs(level - anchor) <= LINK_EPS)
+    linked = link if isinstance(link, bool) else same
+    offset = None
+    if linked:
+        offset = 0.0 if same or anchor is None else level - anchor
+    return {"level": level, "anchor": anchor, "linked": linked, "offset": offset}
 
 
 # How far a cell's level may sit from its anchor and still be the fader's own value. The linked
@@ -750,12 +762,33 @@ LINK_EPS = 1e-4
 
 
 def read_matrix_levels(blob: bytes | None = None) -> dict:
-    """Current per-cross-point LEVEL (and link state) for the matrix.
+    """Current per-cross-point LEVEL, link state and offset for the matrix.
 
-    Returns {"ok", "reason", "levels": {output: {source: {"level": float|None, "linked": bool}}},
+    Returns {"ok", "reason", "levels": {output: {source: decode_level_cell's dict}},
              "modes": {output: 0|1|2}}. See _read_matrix for the guards.
+
+    THE LINK STATE IS mixLink FOR A SOURCE ON A FADER, and the level-vs-anchor inference for one on
+    no fader: an unlink clears mixLink only where a fader carries the source, so off a fader it
+    stays True whatever the link (PROJECT_GUIDE part 2). A block whose mixLink count is not the
+    grid's falls back to the inference everywhere.
     """
-    return _read_matrix(blob, "mixLevelWithAnchor", "levels", decode_level_cell, "the mix levels")
+    if blob is None:
+        blob = read_model_stable()
+    out = _read_matrix(blob, "mixLevelWithAnchor", "levels", lambda v: v, "the mix levels")
+    if not out["ok"]:
+        return out
+    m = devices.get_active_device().matrix
+    links = block_values(blob, m.block, "mixLink")
+    if len(links) != m.cell_count:
+        links = None
+    on_fader = {code for code in strip_values(blob, "channelInputSource") if code is not None}
+
+    def link(o, s):
+        return links[m.row_stride * s + o] if links and s in on_fader else None
+
+    out["levels"] = {o: {s: decode_level_cell(raw, link(o, s)) for s, raw in cells.items()}
+                     for o, cells in out["levels"].items()}
+    return out
 
 
 if __name__ == "__main__":

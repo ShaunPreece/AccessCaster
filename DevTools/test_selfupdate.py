@@ -184,7 +184,9 @@ with tempfile.TemporaryDirectory() as folder:
     outcome, path = downloader.download(offer_of(), folder, open_url=lambda u: _Response(payload))
     check("a good download is ready", outcome, downloader.READY)
     check("and named after its version, as the build names it",
-          os.path.basename(path or ""), "AccessCasterSetup-v2.64.0.exe")
+          os.path.basename(path or ""),
+          "AccessCaster-2.64.0-linux.tar.gz" if sys.platform == "linux"
+          else "AccessCasterSetup-v2.64.0.exe")
     fetched = []
     outcome, _ = downloader.download(offer_of(), folder,
                                      open_url=lambda u: fetched.append(u) or _Response(payload))
