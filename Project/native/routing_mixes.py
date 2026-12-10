@@ -1,5 +1,11 @@
 """Routing's Output mixes page: which output to look at, the mix type it carries and, on a Custom
-mix, a switch per source. Then the mix presets and the reset of every output.
+mix, each source's place in that sub-mix. Then the mix presets and the reset of every output.
+
+A source in a Custom sub-mix is in one of the three states of the desk's link button: muted, linked
+to its main mix fader, or unlinked. Its slider is its level in the output: linked, moving it sets
+an offset from the fader, which the level keeps as the fader moves; unlinked, the level is its own. These are two check
+boxes rather than a list of three, because a list applies each state arrowed past, and passing
+through muted clears the source's level.
 """
 import wx
 import wx.lib.scrolledpanel as scrolled
@@ -9,7 +15,7 @@ import paths
 from desk_labels import CUSTOM, MIX_MINUS
 from native import a11y
 from native.calls import call
-from native.controls import AppliedChoice, Switch, set_choices
+from native.controls import AppliedChoice, Slider, Switch, percent_words, set_choices
 from native.dialogs import DeletePresetDialog, FormDialog, NameDialog, confirm
 from native.pages import dip, gap, group, labelled, page_body, select
 
@@ -49,14 +55,8 @@ class OutputMixesPage(scrolled.ScrolledPanel):
 
         self.sources_sizer, sources = group(parent, sizer, "Sources")
         self.sources_box = sources
-        self.switches = {}
-        for source in model["sources"]:
-            self.switches[source["index"]] = Switch(
-                self, sources, self.sources_sizer, source["label"],
-                send=lambda on, s=source["index"]: self._send_cross_point(s, on),
-                current=lambda s=source["index"]: self._included(s),
-                remember=lambda _on: None,
-                guard=lambda: READ_ONLY if self.read_only else None)
+        self.rows = {source["index"]: _SourceRow(self, sources, self.sources_sizer, source)
+                     for source in model["sources"]}
 
         self._build_schemes(parent, sizer)
         self._build_reset(parent, sizer)
@@ -80,25 +80,32 @@ class OutputMixesPage(scrolled.ScrolledPanel):
             return None
         return self.matrix["modes"].get(self.current["index"])
 
-    def _included(self, source):
-        excluded = (self.matrix.get("excluded") or {}).get(self.current["index"]) or {}
-        return None if source not in excluded else not excluded[source]
+    @property
+    def output_index(self):
+        return self._output_index
 
-    def _send_cross_point(self, source, on):
-        """On a worker thread, so the output is the one `_show_output` last put on the page rather
-        than a read of the list."""
-        return output_mixes.action_set_cross_point(self._output_index, source, not on)
+    def excluded(self, source):
+        excluded = (self.matrix.get("excluded") or {}).get(self.current["index"]) or {}
+        return None if source not in excluded else excluded[source]
+
+    def cell(self, source):
+        """The source's level, link and offset in the shown output, or {} when unread."""
+        mix = self.section.desk.levels.get("mix") or {}
+        if not mix.get("ok"):
+            return {}
+        return ((mix.get("levels") or {}).get(self._output_index) or {}).get(source) or {}
+
+    def refused(self):
+        return READ_ONLY if self.read_only else None
 
     def _show_output(self):
         """Put the chosen output on every control: its mix, and its sources' names and states."""
         out = self.current
         self._output_index = out["index"]
         for source in self.model["sources"]:
-            label = (f"{source['label']} back into itself" if source["key"] == out["key"]
-                     else f"{source['label']} in {out['label']}")
-            switch = self.switches[source["index"]]
-            if switch.box.GetLabel() != label:
-                switch.box.SetLabel(label)
+            name = (f"{source['label']} back into itself" if source["key"] == out["key"]
+                    else source["label"])
+            self.rows[source["index"]].name(name)
         self.sources_box.SetLabel(f"Sources in {out['label']}")
         self._show_mode()
 
@@ -115,14 +122,13 @@ class OutputMixesPage(scrolled.ScrolledPanel):
         elif mode == MIX_MINUS:
             self.mode_acc.description = f"{label}: every source except this output's own."
         elif mode == CUSTOM:
-            self.mode_acc.description = f"{label}: only the sources switched on below."
+            self.mode_acc.description = f"{label}: each source muted, linked or unlinked below."
         else:
             self.mode_acc.description = f"{label}: every source."
-        for switch in self.switches.values():
-            switch.show()
         # The sources are shown only on a Custom mix. On any other the desk ignores the
-        # cross-points it has stored, so the switches would describe a mix the output does not
-        # carry.
+        # cross-points it has stored, so the rows would describe a mix the output does not carry.
+        # Each row then shows only the controls its source's state calls for, after the group
+        # has shown all of them.
         custom = mode == CUSTOM
         if custom != self.sources_sizer.GetStaticBox().IsShown():
             focus = wx.Window.FindFocus()
@@ -130,8 +136,10 @@ class OutputMixesPage(scrolled.ScrolledPanel):
                 self.mode.SetFocus()
             self.sources_sizer.ShowItems(custom)
             self.sources_box.Show(custom)
-            self.Layout()
-            self.SetupScrolling(scroll_x=False, scrollToTop=False)
+            self.relayout()
+        if custom:
+            for row in self.rows.values():
+                row.show()
 
     def show(self):
         """Put the desk state's mixes on every control, and read the presets again."""
@@ -142,6 +150,16 @@ class OutputMixesPage(scrolled.ScrolledPanel):
         """A push changed the mode or mix of `outputs`."""
         if self.current["index"] in outputs:
             self._show_mode()
+
+    def show_levels(self):
+        """The desk's levels, links or offsets changed."""
+        if self._mode() == CUSTOM:
+            for row in self.rows.values():
+                row.show()
+
+    def relayout(self):
+        self.Layout()
+        self.SetupScrolling(scroll_x=False, scrollToTop=False)
 
     # ---- writes ----------------------------------------------------------------------------
 
@@ -355,3 +373,80 @@ class SavePresetDialog(FormDialog):
             return None
         only = self._output["key"] if one_output else ""
         return lambda: output_mixes.action_save_routing_scheme(name, only)
+
+
+class _SourceRow:
+    """One source in the shown Custom sub-mix: its mute, its link to the main mix fader, and its
+    level in this output. Linked, the level is the fader's plus an offset, and moving the slider
+    sets that offset, which the source keeps as the fader moves, as on the desk's own screen;
+    unlinked, the level is its own. While the source is muted only the mute is shown, and while
+    its link state is unread the slider is not."""
+
+    UNLINKED_NOTE = "Unlinked: stays put when the main mix fader moves."
+
+    def __init__(self, page, parent, sizer, source):
+        self.page = page
+        self.index = index = source["index"]
+        reread = lambda _reply: page.section.desk.refresh()
+        self.mute = Switch(
+            page, parent, sizer, "Mute",
+            send=lambda on: output_mixes.action_set_cross_point(page.output_index, index, on),
+            current=lambda: page.excluded(index), remember=lambda _on: None,
+            guard=page.refused, accepted=reread)
+        self.link = Switch(
+            page, parent, sizer, "Link to the main mix",
+            send=lambda on: output_mixes.action_set_cross_point_link(page.output_index, index, on),
+            current=lambda: page.cell(index).get("linked"), remember=lambda _on: None,
+            guard=page.refused, accepted=reread)
+        self.level = Slider(page, parent, sizer, "Level", 0, 100, self._send, self._percent,
+                            lambda _value: None, words=percent_words)
+
+    def _percent(self):
+        level = self.page.cell(self.index).get("level")
+        return None if level is None else max(0, min(100, round(level * 100)))
+
+    def _send(self, pct):
+        """On a worker thread: by the link state and fader position last read, an offset or a
+        level of its own."""
+        cell = self.page.cell(self.index)
+        if cell.get("linked") and cell.get("anchor") is not None:
+            return output_mixes.action_set_linked_level(self.page.output_index, self.index, pct,
+                                                        cell["anchor"])
+        if cell.get("linked") is False:
+            return output_mixes.action_set_cross_point_level(self.page.output_index, self.index,
+                                                             pct)
+        return {"ok": False, "message": "This source's link could not be read. Press F5."}
+
+    def name(self, name):
+        for box, label in ((self.mute.box, f"Mute {name}"),
+                           (self.link.box, f"Link {name} to the main mix")):
+            if box.GetLabel() != label:
+                box.SetLabel(label)
+        self.level.set_label(f"{name} level")
+
+    def show(self):
+        self.mute.show()
+        self.link.show()
+        self.level.show()
+        cell = self.page.cell(self.index)
+        muted = self.page.excluded(self.index) is True
+        linked = None if muted else cell.get("linked")
+        if linked:
+            self.level.acc.description = (
+                f"Linked: {output_mixes.offset_words(round((cell.get('offset') or 0) * 100))}.")
+        elif linked is False:
+            self.level.acc.description = self.UNLINKED_NOTE
+        wanted = {self.link.box: not muted, self.level.slider: linked is not None}
+        changed = False
+        for window, shown in wanted.items():
+            if window.IsShown() == shown:
+                continue
+            changed = True
+            if not shown and wx.Window.FindFocus() is window:
+                self.mute.box.SetFocus()
+            if window is self.link.box:
+                window.Show(shown)
+            else:
+                window.GetContainingSizer().ShowItems(shown)
+        if changed:
+            self.page.relayout()

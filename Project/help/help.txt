@@ -13,7 +13,7 @@ What you can do from the app:
 - Mute, solo and set the level of every channel, including muting a RODE wireless mic at the transmitter.
 - Set each channel's gain, phantom power and input settings, or let the app set a mic's gain while you talk.
 - All of the desk's processing on every channel, with presets, plus voice effects and the master output's processing.
-- Fader assignment, output routing and monitor mixes, with presets you can save and recall.
+- Fader assignment, output routing and custom sub-mixes, with presets you can save and recall.
 - What the desk and this computer send each other over USB, including four separate channels from this computer.
 - The recorder: start, pause, stop and markers, what gets recorded and in what format, and deleting, ejecting or erasing.
 - SMART pads: sounds, voice effects, mixer and MIDI pads, with trimming, fades and your own custom voice effects.
@@ -176,8 +176,11 @@ Where every sound goes, and how loud. Four pages: Output mixes, Fader assignment
 * Output mixes
 Every output (your headphones, USB to a computer, Chat to callers, the Bluetooth send to a phone) has its own mix, so changing what a caller hears does not change what you hear. Main Mix is everything. Mix Minus is everything except the output's own source. Custom lets you choose each source by hand.
 
+* Custom sub-mixes
+On a Custom output, each source has three states, as the link button on the desk's own screen does. Linked, the default, follows the source's fader on the main mix: set its level here to 90 with the fader at 100, and it stays 10 below its fader as the fader moves. Unlinked, the source has a level of its own in this output, which stays put when the fader moves. Muted, it is left out of this output entirely; unmuting brings it back linked at its fader's level. Use Mute and Link to the main mix to choose, then the level slider.
+
 * Why Mix Minus matters
-A caller's voice comes into the desk on their own channel. Send them the full mix and they hear themselves a moment late, which is hard to talk over, so Mix Minus leaves them out of what they hear. To build one yourself, use Custom and untick the source marked "back into itself", which is useful with a second computer on USB 2.
+A caller's voice comes into the desk on their own channel. Send them the full mix and they hear themselves a moment late, which is hard to talk over, so Mix Minus leaves them out of what they hear. To build one yourself, use Custom and mute the source marked "back into itself", which is useful with a second computer on USB 2.
 
 * Mix presets
 Save the output mixes under a name and put them back in one press. Each preset's name ends with what it touches: "(every output)" rewrites every mix, while "(Chat only)" changes just that one and is safe mid-show. Three are built in: Everything normal; Chat = my mic only, which keeps your screen reader out of a co-host's ears; and Chat back to normal.
@@ -193,9 +196,6 @@ The levels with no physical fader: the virtual faders, with their mute and solo,
 
 * Output mutes and auto-mute
 These silence an output, not a channel, so your mixes, the recording and your streams carry on. The Bluetooth output is what a phone hears from you; the Bluetooth channel, on Channels, is what you hear from the phone. Auto-mute silences the speakers, or the Bluetooth send, while a mic is live, so the mic does not pick them up and howl. Leave both on if you use speakers or take calls.
-
-* Monitor mix levels
-How loud each source is in one output, without changing the others or the recording. For example, turn your own mic down in your headphones only.
 
 * Headphones
 The amp type for each headphone output. A change of type changes how loud that output is, so turn your headphones down before you apply one. On a Pro 2, only headphones 1 and 2 can be set.

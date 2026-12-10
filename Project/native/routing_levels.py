@@ -1,6 +1,6 @@
 """Routing's Levels page: the levels the desk keeps to itself. The virtual faders with their mute
-and solo, the monitor speakers and the Bluetooth output, how loud each source is in each monitor
-output, and the headphone amp types. Drawn from the window's desk state, so a turn of the encoder
+and solo, the monitor speakers and the Bluetooth output, and the headphone amp types. How loud each
+source is in an output is that output's Custom sub-mix, on Output mixes. Drawn from the window's desk state, so a turn of the encoder
 or a fader shows here as it happens.
 """
 import wx
@@ -9,20 +9,12 @@ import wx.lib.scrolledpanel as scrolled
 import faders
 import master_outputs
 import mute_solo
-import output_mixes
-from desk_labels import CUSTOM, MIX_MINUS
 from native import a11y
 from native.calls import call
 from native.controls import AppliedChoice, Slider, Switch, percent_words, set_choices
-from native.dialogs import confirm
 from native.pages import gap, group, labelled, page_body, select
 
 TITLE = "Levels"
-MODE_WORDS = {
-    CUSTOM: "Custom mix.",
-    MIX_MINUS: "Mix Minus. Moving a level makes it a custom mix.",
-}
-FOLLOWING = "Following the faders. Moving a level makes it a custom mix."
 NO_CHANNEL = "This fader has no channel on it, so there is nothing to {}."
 # The two outputs with a level, a mute and an auto-mute: `key` is their group in the desk state,
 # `which` and `auto` name them to the mute and auto-mute writes.
@@ -56,7 +48,6 @@ class LevelsPage(scrolled.ScrolledPanel):
         self._build_faders(parent, sizer, previous)
         for output in OUTPUTS:
             self._build_output(parent, sizer, output)
-        self._build_mix(parent, sizer, previous)
         self._build_headphones(parent, sizer)
         self.show()
         self.SetupScrolling(scroll_x=False)
@@ -168,87 +159,6 @@ class LevelsPage(scrolled.ScrolledPanel):
                              *self.field("auto_mute", output["auto"]),
                              description=AUTO_MUTE_NOTE))
 
-    # ---- the monitor mixes -----------------------------------------------------------------
-
-    def _build_mix(self, parent, sizer, previous):
-        """An output to adjust, then a level per source in it. Moving one makes the output a
-        Custom mix with that source at a level of its own."""
-        mix = self.model["monitor_mix"]
-        self.mix_outputs = mix["outputs"]
-        self.mix_sliders = {}
-        if not self.mix_outputs:
-            return
-        box_sizer, box = group(parent, sizer, "Monitor mix levels")
-        self.mix_output = labelled(box, box_sizer, "Output to adjust", lambda p: wx.Choice(
-            p, choices=[o["label"] for o in self.mix_outputs]))
-        self.mix_output_acc = a11y.describe(self.mix_output)
-        self.mix_output.SetSelection(previous.mix_output.GetSelection() if previous else 0)
-        self.mix_output.Bind(wx.EVT_CHOICE, lambda _e: self._show_mix())
-        for source in mix["sources"]:
-            self.mix_sliders[source["index"]] = Slider(
-                self, box, box_sizer, source["label"], 0, 100,
-                lambda pct, s=source["index"]: self._send_mix(s, pct),
-                lambda s=source["index"]: self._mix_percent(s), lambda _value: None,
-                words=percent_words)
-        reset = wx.Button(box, label="Reset this output to follow the faders")
-        reset.Bind(wx.EVT_BUTTON, self._on_mix_reset)
-        box_sizer.Add(reset, 0, wx.ALL, gap(6))
-        self._mix_index = self.mix_outputs[self.mix_output.GetSelection()]["index"]
-
-    def _mix_cell(self, source):
-        cells = (self.levels["mix"].get("levels") or {}).get(self._mix_index) or {}
-        return cells.get(source) or {}
-
-    def _mix_percent(self, source):
-        # A source slot the desk does not fill reads -1.
-        level = self._mix_cell(source).get("level")
-        return None if level is None or level < 0 else round(level * 100)
-
-    def _send_mix(self, source, pct):
-        """On a worker thread, so the output is the one `_show_mix` last put on the page rather
-        than a read of the list."""
-        return output_mixes.action_set_monitor_level(self._mix_index, source, pct / 100)
-
-    def _show_mix(self):
-        if not self.mix_sliders:
-            return
-        out = self.mix_outputs[max(self.mix_output.GetSelection(), 0)]
-        self._mix_index = out["index"]
-        self.show_mix_mode()
-        for source in self.model["monitor_mix"]["sources"]:
-            slider = self.mix_sliders[source["index"]]
-            slider.set_label(f"{source['label']} in {out['label']}")
-            slider.acc.description = ("Follows its fader."
-                                      if self._mix_cell(source["index"]).get("linked") else "")
-            slider.show()
-
-    def show_mix_mode(self):
-        """The shown output's mix type, on the output list's description."""
-        matrix = self.section.desk.matrix
-        mix = self.levels["mix"]
-        if not mix.get("ok") or not matrix.get("ok"):
-            self.mix_output_acc.description = (mix.get("reason") or matrix.get("reason")
-                                               or "The desk's mix levels could not be read.")
-            return
-        self.mix_output_acc.description = MODE_WORDS.get(matrix["modes"].get(self._mix_index),
-                                                         FOLLOWING)
-
-    def _on_mix_reset(self, event):
-        source = event.GetEventObject()
-        out = self.mix_outputs[max(self.mix_output.GetSelection(), 0)]
-        if not confirm(self, f"Reset {out['label']} to follow the faders?",
-                       f"Every source in {out['label']} goes back to its fader's level, and the "
-                       f"output to the Main Mix. Its own levels are lost.", "Reset"):
-            self.frame.say(f"Cancelled. {out['label']} was not changed.")
-            return
-        self.frame.say("Resetting, please wait.")
-
-        def done(reply):
-            self.frame.reply(source, reply)
-            # The desk pushes back neither the links nor the mode.
-            self.section.desk.refresh()
-        call(self, output_mixes.action_reset_monitor_output, out["index"], done=done)
-
     # ---- the headphones --------------------------------------------------------------------
 
     def _build_headphones(self, parent, sizer):
@@ -300,10 +210,5 @@ class LevelsPage(scrolled.ScrolledPanel):
         self._show_faders()
         for control in self._shown:
             control.show()
-        self._show_mix()
         self._show_headphones()
 
-    def show_outputs(self, outputs):
-        """A push or a write changed the mode or mix of `outputs`."""
-        if self.mix_sliders and self._mix_index in outputs:
-            self.show_mix_mode()

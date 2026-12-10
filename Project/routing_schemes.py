@@ -2,7 +2,7 @@
 
 A scheme is the routing matrix and nothing else. For each output it records the MODE (Main Mix /
 Mix Minus / Custom) and, per source, whether that source is INCLUDED, whether it FOLLOWS THE FADER
-(linked) and, when it does not, the manual LEVEL it sits at. That is the whole of what "where does
+(linked) with any OFFSET from it, and, when it does not, the manual LEVEL it sits at. That is the whole of what "where does
 each output's sound come from" means on this desk, so a scheme round-trips it.
 
 DELIBERATELY NOT A PROFILE. A profile is the entire desk (every channel, every chain, the unit's own
@@ -109,8 +109,9 @@ def capture(safe: str, blob: bytes, device=None, only: str = "") -> dict:
 
     LEVELS AND LINK STATE ARE PART OF THE SCHEME. Saving only the include/exclude flags would
     restore a mix whose balance is wrong, which sounds like a working recall until you listen. A
-    level is recorded only where the cross-point is UNLINKED: a linked one has no level of its own,
-    it follows the channel fader, and writing a number there would quietly unlink it.
+    level is recorded only where the cross-point is UNLINKED. A linked one follows the channel
+    fader; it records its OFFSET from the fader when it has one, which a relink clears and the
+    apply therefore writes again after it.
 
     AN EXCLUDED CROSS-POINT RECORDS NOTHING BUT "excluded". Excluding a source UNLINKS it as part of
     the same operation, and an unlink FREEZES the level at wherever that fader stood, so every
@@ -147,6 +148,8 @@ def capture(safe: str, blob: bytes, device=None, only: str = "") -> dict:
                      "linked": bool(linked) if linked is not None else None}
             if linked is False and cell.get("level") is not None:
                 entry["level"] = float(cell["level"])
+            elif linked and cell.get("offset"):
+                entry["offset"] = round(float(cell["offset"]), 2)
             srcs[src["key"]] = entry
         outputs[out["key"]] = {"mode": int(st["modes"].get(oi, 0)), "sources": srcs}
 
@@ -328,12 +331,22 @@ def apply(scheme: dict, device=None, pace: float = WRITE_PACE, on_source_write=N
                 on_source_write(si)
             attempt(lambda oi=oi, si=si, ex=excluded:
                     rcp_transfer.set_cross_point_excluded(oi, si, ex))
-            # A manual level only exists, and is only writable, on an included cross-point of a
-            # Custom output. Anywhere else the cross-point follows the fader by definition (and an
-            # EXCLUDED one reads back unlinked at a frozen number that is inert - see capture), so
-            # the scheme has nothing to say about its level.
+            # An offset or a manual level only exists, and is only writable, on an included
+            # cross-point of a Custom output. Anywhere else the cross-point follows the fader by
+            # definition (and an EXCLUDED one reads back unlinked at a frozen number that is
+            # inert - see capture), so the scheme has nothing to say about its level. Including
+            # sends a link request, which clears any offset, so an offset is written after it.
+            if excluded or mode != CUSTOM:
+                continue
+            offset = cell.get("offset")
+            if cell.get("linked") is True and offset:
+                if on_source_write:
+                    on_source_write(si)
+                attempt(lambda oi=oi, si=si, offset=float(offset):
+                        rcp_transfer.set_cross_point_offset(oi, si, offset))
+                continue
             level = cell.get("level")
-            if excluded or mode != CUSTOM or cell.get("linked") is not False or level is None:
+            if cell.get("linked") is not False or level is None:
                 continue
             if on_source_write:
                 on_source_write(si)
