@@ -815,9 +815,8 @@ def action_set_fader_level(fader: int, percent: int) -> dict:
 def action_set_monitor_speaker_level(percent: int) -> dict:
     """Set the monitor SPEAKER level, 0-100 percent (outputMonLevel).
 
-    Named for the speaker deliberately: output_mixes.action_set_monitor_level is a different thing
-    entirely, one source's level inside a monitor MIX (a matrix cross-point), and a shared name
-    would silently shadow one with the other."""
+    Named for the speaker deliberately: one source's level inside an output's MIX is a different
+    thing entirely (output_mixes.action_set_cross_point_level, a matrix cross-point)."""
     gate = level_write_gate()
     if gate is not None:
         return gate

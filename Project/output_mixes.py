@@ -1,14 +1,12 @@
 """
-AccessCaster - the output mixes on the Routing page: each output's mode and Custom cross-points, how
-loud each source is in a headphone or monitor output, and mix schemes, the whole matrix saved under
-a name. The matrix's layout per desk is devices.py (MatrixSpec), its writes rcp_transfer.py, and a
+AccessCaster - the output mixes on the Routing page: each output's mode and Custom sub-mix (each
+source muted, linked to its fader with an offset, or unlinked at a level of its own), and mix
+schemes, the whole matrix saved under a name. The matrix's layout per desk is devices.py (MatrixSpec), its writes rcp_transfer.py, and a
 scheme's format and apply routing_schemes.py; this module owns the gate, the HID lock and the
 wording.
 """
 
 from __future__ import annotations
-
-import time
 
 import announcer
 import channels
@@ -94,8 +92,9 @@ def action_set_output_mode(output_index: int, mode: int) -> dict:
 
 
 def action_set_cross_point(output_index: int, source_index: int, excluded: bool) -> dict:
-    """Exclude/include one source in one output's Custom mix. The output should be in
-    Custom mode first (use the mode control)."""
+    """Mute (exclude) or unmute one source in one output's Custom mix, the third state of the
+    desk's link button. Unmuting brings the source back linked to its fader with no offset. The
+    output should be in Custom mode first (use the mode control)."""
     gate = write_gate()
     if gate is not None:
         return gate
@@ -104,12 +103,74 @@ def action_set_cross_point(output_index: int, source_index: int, excluded: bool)
             rcp_transfer.set_cross_point_excluded(output_index, source_index, excluded)
     except ValueError as exc:
         return {"ok": False, "message": str(exc)}
+    src, out = _cross_point_names(output_index, source_index)
+    return {"ok": True, "message": (f"{src} muted in {out}." if excluded
+                                    else f"{src} unmuted in {out}, linked to the main mix.")}
+
+
+def _cross_point_names(output_index: int, source_index: int) -> tuple[str, str]:
     out = _matrix_output(output_index)
     src = _matrix_source(source_index)
-    out_lab = out["label"] if out else "output"
-    src_lab = src["label"] if src else "source"
-    verb = "excluded from" if excluded else "included in"
-    return {"ok": True, "message": f"{src_lab} {verb} the {out_lab} mix."}
+    return (src["label"] if src else "source"), (out["label"] if out else "output")
+
+
+def action_set_cross_point_link(output_index: int, source_index: int, linked: bool) -> dict:
+    """Link one source in one Custom output to its main mix fader, or unlink it so its level there
+    is its own. Linking clears any offset, as on the desk's own screen."""
+    gate = write_gate()
+    if gate is not None:
+        return gate
+    try:
+        with desk_access.hid_lock:
+            rcp_transfer.set_cross_point_linked(output_index, source_index, bool(linked))
+    except ValueError as exc:
+        return {"ok": False, "message": str(exc)}
+    src, out = _cross_point_names(output_index, source_index)
+    return {"ok": True, "message": (f"{src} in {out} linked to the main mix." if linked
+                                    else f"{src} in {out} unlinked: its level there is its own.")}
+
+
+def action_set_linked_level(output_index: int, source_index: int, pct: int, anchor: float) -> dict:
+    """A linked source's level in one Custom output, in percent, as RODE's own screen sets it: the
+    difference from its fader's position `anchor` (0..1) becomes its offset, which it keeps as the
+    fader moves."""
+    gate = write_gate()
+    if gate is not None:
+        return gate
+    offset = int(pct) / 100 - float(anchor)
+    try:
+        with desk_access.hid_lock:
+            rcp_transfer.set_cross_point_offset(output_index, source_index, offset)
+    except ValueError as exc:
+        return {"ok": False, "message": str(exc)}
+    announcer.mark_self_write(("fader", int(source_index)))
+    src, out = _cross_point_names(output_index, source_index)
+    return {"ok": True, "message": (f"{src} level in {out} set to {int(pct)} percent, "
+                                    f"{offset_words(round(offset * 100))}.")}
+
+
+def action_set_cross_point_level(output_index: int, source_index: int, pct: int) -> dict:
+    """An unlinked source's own level in one Custom output, in percent, 0 to 100."""
+    gate = write_gate()
+    if gate is not None:
+        return gate
+    try:
+        with desk_access.hid_lock:
+            rcp_transfer.set_cross_point_level(output_index, source_index, int(pct) / 100)
+    except ValueError as exc:
+        return {"ok": False, "message": str(exc)}
+    announcer.mark_self_write(("fader", int(source_index)))
+    src, out = _cross_point_names(output_index, source_index)
+    return {"ok": True, "message": f"{src} level in {out} set to {int(pct)} percent."}
+
+
+def offset_words(pct: int) -> str:
+    """A linked source's offset from its fader, as spoken: "10 percent below its fader", "at its
+    fader"."""
+    pct = int(pct)
+    if pct == 0:
+        return "at its fader"
+    return f"{abs(pct)} percent {'above' if pct > 0 else 'below'} its fader"
 
 
 # ----------------------------------------------------------------------------
@@ -240,107 +301,14 @@ def action_delete_routing_scheme(name: str) -> dict:
     return routing_schemes.delete(name)
 
 
-# --- MONITOR MIX: per-output source levels ----------------------------------------------------
-# Set how loud each source is in ONE output (e.g. your headphones), independent of the recording
-# and other outputs. Uses the matrix cross-point level (mixLevelWithAnchor): the output must be in
-# Custom mode, then we unlink the one source and set its absolute level. Reading is reliable (the
-# 13*source+output grid formula), so we prefill and can reset cleanly. A CallMe call leaves the
-# grid's shape alone, and a level moved during one is heard.
-# The monitor-mix outputs are the headphone/monitor outputs (matrix indices 0-4); we intersect
-# this with what the CONNECTED device actually exposes (below), so the Duo shows only its Headphone
-# 1/2 and the Pro II shows Headphone 1-4 + Monitor. Source labels + indices come straight from the
-# device matrix (so the Duo's code 2 reads "Headset", not "Mic 3").
-_MONITOR_OUTPUT_INDICES = (0, 1, 2, 3, 4)
-
-
-def _monitor_outputs():
-    """(index, label) for each monitor-mix output the connected device exposes, device-labelled."""
-    dev_out = {o["index"]: o["label"] for o in active_matrix().outputs}
-    return [(i, dev_out[i]) for i in _MONITOR_OUTPUT_INDICES if i in dev_out]
-
-
-def _monitor_sources():
-    """(index, label) for each matrix source on the connected device (device-labelled)."""
-    return [(s["index"], s["label"])
-            for s in active_matrix().sources_for(channels.usb_expanded())]
-
-
-def monitor_mix_model() -> dict:
-    """Static layout for the Monitor mix UI (the outputs + sources the connected device exposes)."""
-    read_only = write_gate() is not None
-    note = ("How loud each source is in the chosen output, without changing the recording or "
-            "other outputs. Moving one makes it a custom mix.")
-    if read_only:
-        note = ("Shows how loud each source is in each headphone output on this device. Changing "
-                "these levels is not enabled here yet, so the sliders are read-only.")
-    return {
-        "outputs": [{"index": i, "label": label} for i, label in _monitor_outputs()],
-        "sources": [{"index": i, "label": label} for i, label in _monitor_sources()],
-        "read_only": read_only,
-        "note": note,
-    }
-
-
-def action_set_monitor_level(output_index: int, source_index: int, level01: float) -> dict:
-    """Set one source's level in one output. Switches the output to Custom mode if needed, unlinks
-    that source, then writes the level. Only affects this output."""
-    gate = write_gate()
-    if gate is not None:
-        return gate
-    mon_out = dict(_monitor_outputs())
-    mon_src = dict(_monitor_sources())
-    if output_index not in mon_out:
-        return {"ok": False, "message": "That output is not adjustable here."}
-    if source_index not in mon_src:
-        return {"ok": False, "message": "That source is not adjustable here."}
-    try:
-        v = max(0.0, min(1.0, float(level01)))
-        with desk_access.hid_lock:
-            # Ensure Custom mode + the source unlinked. Both writes are idempotent (no-ops if
-            # already so), so they are sent unconditionally: a ~1.5 s model read to check first
-            # would lag every slider step.
-            rcp_transfer.set_output_routing(output_index, CUSTOM)
-            rcp_transfer.set_cross_point_linked(output_index, source_index, False)
-            rcp_transfer.set_cross_point_level(output_index, source_index, v)
-    except Exception as exc:
-        return {"ok": False, "message": f"Could not set the level: {exc}"}
-    # A cross-point write comes back as mixLevelWithAnchor on that SOURCE, which is exactly what the
-    # announcer speaks as a fader move - so without this, every matrix slider is announced twice.
-    # Source index and source code are the same space here (both address the cross-point grid).
-    announcer.mark_self_write(("fader", int(source_index)))
-    return {"ok": True,
-            "message": f"{mon_src[source_index]} in {mon_out[output_index]} "
-                       f"set to {round(v * 100)} percent."}
-
-
-def action_reset_monitor_output(output_index: int) -> dict:
-    """Reset one output to follow the faders: re-link every source (level back to the fader value)
-    and put the output back to Main Mix mode."""
-    gate = write_gate()
-    if gate is not None:
-        return gate
-    mon_out = dict(_monitor_outputs())
-    if output_index not in mon_out:
-        return {"ok": False, "message": "That output is not adjustable here."}
-    try:
-        with desk_access.hid_lock:
-            for si, _ in _monitor_sources():
-                rcp_transfer.set_cross_point_linked(output_index, si, True)
-                time.sleep(0.05)
-            rcp_transfer.set_output_routing(output_index, MAIN_MIX)
-    except Exception as exc:
-        return {"ok": False, "message": f"Could not reset the output: {exc}"}
-    return {"ok": True,
-            "message": f"{mon_out[output_index]} reset to follow the faders."}
-
-
 def action_reset_all_outputs() -> dict:
     """Reset EVERY output mix on the desk: put each output back to its default mode (devices.py,
     MatrixSpec.outputs default_mode), then re-include and re-link every source on it.
 
-    A wider sweep than the per-output "Reset to faders". It exists because a hand-set level silently
-    breaks channel Mute: a mute only reaches cross-points that follow the fader, so an output with
-    that source unlinked keeps carrying it and you still hear a muted mic in your own cans.
+    A wider sweep than setting one output back to Main Mix. It exists because a hand-set level
+    silently breaks channel Mute: a mute only reaches cross-points that follow the fader, so an
+    output with that source unlinked keeps carrying it and you still hear a muted mic in your own
+    cans.
 
     The default modes match a factory-reset desk (the comment on devices.PRO2_MATRIX_OUTPUTS).
     Every write is reversible and read-back verifiable, and the UI asks first, naming a saved
