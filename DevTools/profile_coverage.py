@@ -204,8 +204,10 @@ RESTORED_BY = {
                    "mixes' exclusions).",
     "mixLevelWithAnchor": "output_mixes.apply_matrix, through routing_schemes.apply: EVERY output's "
                           "cross-points, not the monitor ones only. Each "
-                          "source is re-included (which re-links it), then any saved manual level "
-                          "is written back.",
+                          "source is re-included (which re-links it), then any saved offset or "
+                          "manual level is written back.",
+    "mixLink": "output_mixes.apply_matrix, through routing_schemes.apply: the include re-links each "
+               "source, and one saved unlinked is unlinked again before its level.",
     # --- SMART pads (only when 'Include SMART pads' was ticked) ----------------------------
     "padIdx": "soundpad.restore_pads rebuilds each pad at its absolute grid position.",
     "padName": "soundpad.restore_pads.",

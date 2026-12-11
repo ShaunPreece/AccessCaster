@@ -148,6 +148,12 @@ class Slider:
             return
         self._land()
 
+    def retarget(self):
+        """The slider now stands for something else (another source, another output): show its
+        value at once, without waiting out the last move."""
+        self._moved_at = 0.0
+        self._land()
+
     def _land(self):
         if not self.slider or time.monotonic() - self._moved_at < self.HANDS_OFF_S:
             return

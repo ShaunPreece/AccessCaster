@@ -60,12 +60,13 @@ class RoutingSection:
                                          for key in ("mixes", "faders", "levels", "master"))
         if event == "mix" and mixes:
             mixes.show_outputs(detail)
-            levels.show_outputs(detail)
         elif event == "faders" and faders:
             faders.show()
             levels.show()
         elif event == "levels" and levels:
             levels.show()
+            if mixes:
+                mixes.show_levels()
         elif event == "master" and master:
             master.show()
 

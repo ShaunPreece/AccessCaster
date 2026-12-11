@@ -311,12 +311,15 @@ Two rules do most of the work of keeping it honest:
 
 This is a blind user's app, and several of these are non-obvious enough to be worth copying:
 
-- **Any dropdown that changes the desk applies on Enter.** A closed `<select>` fires a change event
-  on every arrow press, and arrowing through a closed select is exactly how a screen reader user
-  reads one, so browsing a list would perform the action. A commit delay makes it worse, not
-  better: it fires precisely when you pause to listen. Escape or leaving puts the dropdown back and
-  says so. One rule for every such dropdown, so nobody has to know which kind they are in.
-  Dropdowns that only change what you are LOOKING at stay instant.
+- **A dropdown whose choice replaces something on the desk applies by its Confirm button.** A
+  closed list fires a change on every arrow press, and arrowing through it is exactly how a screen
+  reader user reads one, so a list that applied as it changed would perform every item browsed.
+  The button names what it does; Enter on the list does nothing, as Windows users expect on a page
+  with no default button. A dropdown for a value that replaces nothing (a pad's colour) writes the
+  newest value once the arrows stop. A state that is one thing or the other is a check box, which
+  changes one thing per press and so applies at once: Output mixes picks a source from a list and
+  gives its Mute and Link as check boxes, rather than a list of three states. Dropdowns that only
+  change what you are LOOKING at stay instant.
 - **One live region per page.** Two regions talking over each other means neither is heard.
 - **Tab strips rather than long pages**, with exactly one panel in the document at a time, so
   heading navigation and the tab order only ever contain what you are actually looking at.
@@ -1223,8 +1226,9 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   position.** So an excluded cell always reads back "unlinked at some number", that number is inert,
   and it drifts as the faders move. `routing_schemes.capture` records nothing but `excluded` for
   such a cell; recording the level made a clean restore fail its own read-back.
-- **`linked` is inferred from level == anchor**, so it is unreliable for the moment right after an
-  unlink (the unlink makes them equal). Fine on a settled desk, wrong as a post-write read-back.
+- **For a source off a fader, `linked` is inferred from level == anchor**, so it is unreliable for
+  the moment right after an unlink (the unlink makes them equal). Fine on a settled desk, wrong as
+  a post-write read-back.
 - **A CROSS-POINT WHOSE CHANNEL IS OFF-FADER CANNOT BE SEEN TO RELINK, AND THAT IS PERMANENT.** The
   level is republished by the FADER, so with no fader carrying that channel the level and the
   anchor stay wherever they were parted and the inference reads unlinked for good. Measured on the
@@ -1364,12 +1368,19 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   pairing the desk's own UI cannot make.
 - **`inputInstrumentGain` IS a stored setting**, though: selecting Instrument sets it to 20 and
   switching away does not clear it.
-- **`mixLink` IS NOT PER-CROSS-POINT LINK STATE, and the direct test is the proof rather than the
-  counts.** Unlink an INCLUDED cross-point at a manual level and `mixLink` stays True (measured on
-  the Pro II: Headphone 1 x Mic 3 unlinked at 0.5, `mixLink` True throughout). What it actually
-  tracks is EXCLUSION: measured across all 390 cells it was False on exactly the 16 excluded ones
-  and True on every other, with no cell False and included. Keep the level-vs-anchor inference; it
-  is the only thing that reports a manual unlink.
+- **`mixLink` IS THE LINK STATE FOR A SOURCE ON A FADER, AND NOTHING FOR ONE OFF A FADER.** Off a
+  fader an unlink leaves `mixLink` True (Headphone 1 x Mic 3 unlinked at 0.5, Mic 3 on no fader,
+  `mixLink` True throughout). On a fader it follows the link: Game in USB 2, on a fader, read
+  `mixLink` False after an unlink and True after the relink, and a desk configured from RODE's app
+  held cells unlinked and included with `mixLink` False (Mic 1 in Bluetooth `'0.76|1'`, the SMART
+  pads in USB 1 `'0.700787|0.700787'`), a Pro II on fw 1.7.6, 10th December 2026.
+  `rcp_read.read_matrix_levels` therefore takes `mixLink` for a source on a fader and the
+  level-vs-anchor inference for one off a fader. **Level against anchor cannot decide on its own**:
+  a LINKED cross-point can sit at an OFFSET from its fader (RODE's "offset levels that are relative
+  to the main mix fader"), level != anchor and still following it (Music in Headphone 2
+  `'0.115718|0.11811'`, and after its fader moved `'0.225954|0.228346'`, the offset kept), and an
+  unlinked one can sit exactly at its old fader position. Read as unlinked, an offset loses its
+  link in any mix scheme captured from it.
   **The counts argument that used to stand here was not evidence** - "True on 383 of 390 while the
   inference says 114" looks damning until you look at the 221 the two disagree about, and every one
   of them is `'-1|0'`: a placeholder cell for a source slot the desk does not fill. The grid is 30
@@ -2130,16 +2141,19 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   through `range_words`, and so does the announcer's gain. A new slider with a unit (decibels,
   seconds, a count of a maximum) takes `real_unit=True`, or the setting silently skips it.
 - **THE OUTPUT MIXES PAGE RE-READS AFTER A MODE WRITE** (`routing_mixes.OutputMixesPage`): leaving
-  or entering Custom moves the output's cross-points on the desk, which it does not push. Its own
-  cross-point writes need nothing: the desk pushes back neither `mixDisabled` nor `outputMixMinus`
-  for them, but they reach the desk model as they are sent.
-  `mixLink`, which is pushed, is not the inclusion: it stays True for a source on no fader.
-- **ITS SOURCE SWITCHES ARE HIDDEN ON ANYTHING BUT A CUSTOM MIX.** Outside Custom the desk ignores
-  the cross-points it has stored, so the switches would describe a mix the output does not carry.
-- **A MONITOR MIX LEVEL WRITE MAKES ITS OUTPUT CUSTOM** (`output_mixes.action_set_monitor_level` writes
-  the mode first), which the desk does not push back; the write reaches the desk model, which is
-  enough. The per-output reset re-reads instead, since what its link requests do to the levels
-  comes back from no write of ours.
+  or entering Custom moves the output's cross-points on the desk, which it does not push. **So do
+  a source's Mute and Link switches** (`routing_mixes._SourceEditor`): each sends a link request, a
+  record rather than a property write, so what it does to `mixLink` and the level reaches the desk
+  model from no write of ours. A level write needs nothing: `mixLevelWithAnchor` reaches the desk
+  model as it is sent. `mixLink`, which is pushed, is not the inclusion: it stays True for a source
+  on no fader. It is in `desk_state._SHOWN`, so a link changed on the desk redraws the rows.
+- **ITS SOURCES ARE HIDDEN ON ANYTHING BUT A CUSTOM MIX.** Outside Custom the desk ignores the
+  cross-points it has stored, so they would describe a mix the output does not carry.
+- **ITS SOURCE LIST SAYS NOTHING THAT MOVES WITH A FADER** (`_SourceEditor._item`): a linked
+  source gives its offset, never its level, so a fader push does not rewrite the list under the
+  focus. The slider's writes go to the output and source it was moved for (`_moved`, set by a
+  handler bound after the Slider's own, which wx runs first), not the ones chosen when the write
+  leaves.
 - **A VIRTUAL FADER'S MUTE AND SOLO LIVE ON `levels["faders"]`, NOT ONLY ON A CHANNEL RECORD.** An
   empty fader or a stereo-linked pair has no channel record; `muted` None is an empty fader.
 - **A CONTROL THAT CANNOT ACT NOW REFUSES THROUGH ITS GUARD, AND IS NEVER DISABLED**
@@ -3308,8 +3322,9 @@ shared one; a new copy is how they drifted apart the first time.
 - **A CHANGE IS A VALUE DIFFERENT FROM `push.was`, never a push alone.** The desk re-pushes values
   it already had, and this app's own writes reach the desk model before the desk echoes them, so
   the echo arrives with `was` equal to the value and is not spoken over the window's own reply.
-- **AN UNLINKED CROSS-POINT IS A SEND, NOT ITS FADER.** `mixLevelWithAnchor` with level and anchor
-  equal follows the fader; unequal, it is that source's level in that one output. Read as a fader,
+- **AN UNLINKED CROSS-POINT IS A SEND, NOT ITS FADER.** A linked cross-point follows the fader, its
+  anchor being the fader's level whatever offset it carries; an unlinked one is that source's level
+  in that one output. Read as a fader,
   a send of Mic 3 to Headphone 4 is announced as Mic 3's own level.
 - **A FADER'S SOURCE CHANGING PUSHES THE LEVELS OF THE NEW LAYOUT**, which read as movements ("100
   percent, Bluetooth", "0 percent, Bluetooth"). For `_LAYOUT_QUIET_S` after `channelInputSource`
