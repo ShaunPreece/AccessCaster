@@ -241,6 +241,51 @@ check("bringing the off-fader source on still displaces one",
 
 
 # ---------------------------------------------------------------------------------------------
+# A LINKED PAIR MOVES LIKE ANY CHANNEL. `fader_choices` is the one list the page offers and the
+# write accepts, so a pair on a fader must be in it and its two mics must not: Mic 3 on a fader of
+# its own while 3 + 4 is linked would be heard twice.
+# ---------------------------------------------------------------------------------------------
+print("\nA LINKED PAIR IS OFFERED, AND ITS MICS ARE NOT")
+PAIR_34 = 6
+LINKED = [0, 1, 11, 7, 8, 9, 16, PAIR_34, 10]     # 3 + 4 on fader 8, Call Me on 7, Bluetooth on 9
+linked_codes = [code for code, _name in faders.fader_choices(LINKED, devices.PRO2.fader)]
+check("the pair is offered, in Mic 3's place", linked_codes[:3], [0, 1, PAIR_34])
+check("neither of its mics is", {2, 3} & set(linked_codes), set())
+check("it is named, not offered as a bare number",
+      dict(faders.fader_choices(LINKED, devices.PRO2.fader))[PAIR_34], "Mic 3 + 4")
+unlinked_codes = [code for code, _name in faders.fader_choices(PRO2_FACTORY, devices.PRO2.fader)]
+check("with nothing linked no pair is offered, since that would be a link",
+      set(devices.PRO2.fader.pair_map) & set(unlinked_codes), set())
+check("and both mics are", {2, 3} <= set(unlinked_codes), True)
+
+
+def no_levels():
+    return patched((rcp_transfer, {"fader_levels": lambda _blob: [50] * 9,
+                                   "set_fader_level": lambda i, v: None}))
+
+
+print("\nMOVING A LINKED PAIR SWAPS IT, PROCESSING AND ALL")
+with fake_desk(LINKED, gated_strip=7) as desk, no_levels():
+    res = faders.action_set_fader(6, PAIR_34)
+check("the move succeeds", res.get("ok"), True)
+check("the pair is on fader 7 and Call Me took fader 8", desk.vec[6:8], [PAIR_34, 16])
+check("only those two faders were written", sorted(i for i, _c in desk.fader_writes), [6, 7])
+check("the pair's processing went with it", gate_on(desk, PAIR_34), True)
+check("and Call Me's went with Call Me", gate_on(desk, 16), False)
+
+print("\nA LINKED MIC OR AN UNLINKED PAIR IS REFUSED, AND NOTHING IS WRITTEN")
+with fake_desk(LINKED) as desk:
+    res = faders.action_set_fader(0, 2)
+check("Mic 3 on a fader of its own is refused while linked", res.get("ok"), False)
+check_in("and the reply says why", "linked into Mic 3 + 4", res["message"])
+check("nothing was written", desk.fader_writes, [])
+with fake_desk(LINKED) as desk:
+    res = faders.action_set_fader(0, 4)
+check("putting Mic 1 + 2 on a fader is refused: that is a link", res.get("ok"), False)
+check("nothing was written", desk.fader_writes, [])
+
+
+# ---------------------------------------------------------------------------------------------
 # A PRESET CARRIES ITS MODULE SET. Without it, applying a preset to a strip whose modules are
 # switched off writes all the values, reports the preset name, and sounds identical, because the
 # chain is not engaged. So modules are preset DATA, and the master on/off

@@ -35,6 +35,9 @@ PORTABLE = (
     "announcer_mute_tones",
     "announcer_record_feedback",
     "announcer_record_tones",      # the tick box an older export carries
+    "announcer_custom_names_only",
+    # Filed under each desk's serial, so carried to another computer they rename only the same desk.
+    "channel_names",
     "record_mute_announcer",
     "clip_warning",
     "value_speech",

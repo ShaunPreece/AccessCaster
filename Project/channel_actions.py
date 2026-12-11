@@ -11,8 +11,10 @@ mute_solo.py.
 from __future__ import annotations
 
 import announcer
+import channel_names
 import channels
 import desk_access
+import devices
 import diagnostics
 import mic_presets
 import network
@@ -39,6 +41,41 @@ def _not_a_mic(channel) -> dict | None:
 
 def _label(channel: str) -> str:
     return (channels.ui_channel(channel) or {}).get("label", channel)
+
+
+def action_set_channel_name(channel: str, name: str) -> dict:
+    """Give `channel` (a channel key) a name of the user's own, or "" to go back to RODE's
+    (`channel_names`). Refused with no desk connected, since a name is kept for one desk, and for a
+    name another channel already answers to, which would make two channels sound alike."""
+    rode = devices.get_rode_device()
+    entry = next((c for c in rode.every_ui_channel if c["name"] == channel), None)
+    if entry is None:
+        return {"ok": False, "message": f"{channel} is not a channel on this desk."}
+    serial = devices.active_serial()
+    if not serial:
+        return {"ok": False, "message": "Connect the desk first: a channel's name is kept for "
+                                        "one desk."}
+    rode_name = channel_names.rode_short(entry["label"])
+    name = channel_names.tidy(name)
+    if name.casefold() == rode_name.casefold():
+        name = ""
+    if len(name) > channel_names.MAX_LENGTH:
+        return {"ok": False, "message": f"A name can be up to {channel_names.MAX_LENGTH} "
+                                        f"characters long."}
+    names = channel_names.names_for(serial)
+    if name == names.get(channel, ""):
+        return {"ok": True, "name": name,
+                "message": (f"{rode_name} is already called {name}." if name
+                            else f"{rode_name} already has RODE's name.")}
+    taken = {channel_names.rode_short(c["label"]).casefold()
+             for c in rode.every_ui_channel if c["name"] != channel}
+    taken |= {other.casefold() for key, other in names.items() if key != channel}
+    if name.casefold() in taken:
+        return {"ok": False, "message": f"Another channel is already called {name}."}
+    channel_names.set_name(serial, channel, name)
+    return {"ok": True, "name": name,
+            "message": (f"{rode_name} is now called {name}." if name
+                        else f"{rode_name} has RODE's name again.")}
 
 
 def action_set_gain(channel: str, db: int) -> dict:
@@ -160,7 +197,9 @@ def channels_reply(blob: bytes, percent: bool) -> dict:
         return {"ok": False, "message": f"Could not read channels from the device: {exc}"}
     # Which preset each mic strip is on. BEFORE the percent conversion below, because the comparison
     # is against the preset's own normalised 0..1 values (see mic_presets.preset_now).
+    names = channel_names.names_for(devices.active_serial())
     for c in chans:
+        c["custom_name"] = names.get(c["name"], "")
         if c.get("kind") == "mic":
             c["preset_now"] = mic_presets.preset_now(c["name"], c)
     if percent:

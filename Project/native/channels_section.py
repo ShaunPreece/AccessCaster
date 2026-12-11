@@ -69,7 +69,10 @@ class ChannelsSection:
                 self.frame.say(text)
             return
         recs = reply["channels"]
-        if [r["name"] for r in recs] == list(self.recs):
+        # Labels as well as names: a channel the user renames keeps its name (key) and changes its
+        # label, which the tree and every control on its page carry.
+        if ([(r["name"], r["label"]) for r in recs]
+                == [(r["name"], r["label"]) for r in self.recs.values()]):
             self.recs = {rec["name"]: rec for rec in recs}
             for name, page in self.channel_pages.items():
                 page.show(self.recs[name])
@@ -79,8 +82,8 @@ class ChannelsSection:
             self.frame.say("Channels read from the desk.")
 
     def _rebuild(self, recs):
-        """A different set of channels: the first read, or a USB mode change adding or removing
-        Expanded's four."""
+        """A different set of channels: the first read, a USB mode change adding or removing
+        Expanded's four, or a channel renamed."""
         focus = wx.Window.FindFocus()
         if focus and any(p.IsDescendant(focus) for p in self.channel_pages.values()):
             self.frame.tree.SetFocus()

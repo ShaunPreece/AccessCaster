@@ -8,6 +8,7 @@ reads the model under the lock for a save and holds it across the writes for a r
 
 from __future__ import annotations
 
+import channel_names
 import channels
 import desk_access
 import desk_firmware
@@ -115,7 +116,8 @@ def save_desk(safe: str, include_pads: bool, prog, baseline: bool = False, show=
     res = profiles.save(safe, blob, chans, firmware, faders.active_faders().capture_length,
                         pads=(pad_backup["pads"] if pad_backup else None),
                         product_id=dev.product_id, device_name=dev.name,
-                        baseline=baseline, show=show, hardware_id=device_page.hardware_id())
+                        baseline=baseline, show=show, hardware_id=device_page.hardware_id(),
+                        names=channel_names.names_for(devices.active_serial()))
     if pad_backup and pad_backup.get("unrecognised"):
         odd = pad_backup["unrecognised"]
         grids = wording.join_and(str(g) for g in odd)
@@ -251,6 +253,7 @@ def restore_profile(name: str, clean: bool = False, scope: str = profiles.SCOPE_
                     level_note = (" The fader levels could not be read first, so they did not "
                                   "follow their channels. Check the virtual faders' levels.")
             res = profiles.apply(prof, fader_spec=spec, progress=job.step, scope=scope)
+            names_note = profiles.restore_names(prof, devices.active_serial())
             if levels_before is not None:
                 level_note = faders.follow_levels(vec_before, faders.read_fader_vector(spec=spec),
                                                   levels_before, spec)
@@ -312,12 +315,14 @@ def restore_profile(name: str, clean: bool = False, scope: str = profiles.SCOPE_
                 # Mic 3 + 4 linked: ten of them).
                 checked = profiles.check(prof, blob,
                                          channels.read_channels(blob, every_input=True),
-                                         fader_spec=spec, scope=scope)
+                                         fader_spec=spec, scope=scope,
+                                         names_now=channel_names.names_for(
+                                             devices.active_serial()))
         except Exception as exc:
             diagnostics.event("restore.check_failed", str(exc))
             check_note = " The desk could not be read back afterwards, so nothing was checked."
         msg = profiles.restore_result(safe, res, checked, scope)["message"] + check_note
-        msg += level_note
+        msg += level_note + names_note
         if reset_note:
             msg = reset_note + " " + msg
         if mx_res and not mx_res.get("skipped"):

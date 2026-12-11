@@ -29,6 +29,7 @@ import os
 import shutil
 import time
 
+import channel_names
 import channels
 import desk_labels
 import desk_secrets
@@ -106,6 +107,13 @@ UNIT_KEY = "unit"
 # channelOutputMute out of a restore; these are its output-side equivalents.
 # They ARE saved, so the full snapshot still records how the desk was found.
 UNIT_NEVER_RESTORE = frozenset({"outputMonMute", "outputBTMute"})
+
+# ---- the user's own channel names --------------------------------------------------------------
+# {channel key: name} (`channel_names`): they say what is plugged in, which is part of a setup, so
+# both scopes put them back. They are AccessCaster's own, never written to the desk. A restore
+# makes the profile's set the whole set, so a setup brings no names from the one before; a profile
+# saved before names existed has no such key and leaves the current ones alone.
+NAMES_KEY = "channel_names"
 
 # ---- how much of a profile a restore puts back --------------------------------------------------
 # EVERYTHING is the whole profile. SETUP is what changes when the desk is re-plugged for another
@@ -220,7 +228,8 @@ def _master_settings(blob: bytes) -> dict:
 
 
 def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=None,
-         product_id=None, device_name=None, baseline=False, show=None, hardware_id="") -> dict:
+         product_id=None, device_name=None, baseline=False, show=None, hardware_id="",
+         names=None) -> dict:
     """Build the full profile from an ALREADY-READ model `blob` + channel read `chans`, and write
     it to profiles/<safe>/profile.json. No device access - the caller did the read (and, for the
     optional `pads` backup, the pad read + file copy) under the lock. `pads` is the metadata list
@@ -245,7 +254,9 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
     show is the fast exact restore, this file is the NAME and the fallback for when the drive has
     been pulled, wiped or filled. `snapshot` is the handle because it is the only stable per-file
     one (a uid renumbers on every export, a uuid names the show rather than the file). None when
-    there was no removable drive to export to, which is the whole of a Duo's case."""
+    there was no removable drive to export to, which is the whole of a Duo's case.
+
+    `names` is the user's own channel names on this desk ({channel key: name}, see NAMES_KEY)."""
     existing = load(safe)
     if existing.get("ok") and is_baseline(existing["prof"]) and not baseline:
         return {"ok": False, "message":
@@ -324,6 +335,7 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
                  "ip": rcp_read.keyed_value(blob, rcp_transfer.NETWORK, "wifiIpAddress") or ""},
         "firmware": firmware,
         SNAPSHOT_KEY: _snapshot(blob),
+        NAMES_KEY: dict(names or {}),
     }
     if pads is not None:                  # optional SMART pad backup (files already copied)
         profile["pads"] = pads
@@ -595,6 +607,20 @@ def apply(prof, *, fader_spec, progress=None, scope=SCOPE_EVERYTHING) -> dict:
         # The unit's own settings go last: none of them affects where another write lands.
         _restore_unit(rs, prof.get(UNIT_KEY) or {})
     return rs.result()
+
+
+def restore_names(prof, serial: str) -> str:
+    """Make the profile's channel names (NAMES_KEY) the names of desk `serial`, leaving out any
+    channel this desk does not have. Returns a sentence for the result when they could not be put
+    back, else "". No device writes: the names are AccessCaster's own."""
+    saved = prof.get(NAMES_KEY)
+    if not isinstance(saved, dict):
+        return ""
+    if not serial:
+        return " The channel names were not restored: the desk's serial is not known yet."
+    have = {c["name"] for c in devices.get_rode_device().every_ui_channel}
+    channel_names.set_all(serial, {key: name for key, name in saved.items() if key in have})
+    return ""
 
 
 def _processing_codes(prof_channels) -> tuple:
@@ -956,9 +982,11 @@ class _Check:
         return {"checked": self.checked, "differ": self.differ}
 
 
-def check(prof, blob: bytes, chans: list, *, fader_spec, scope=SCOPE_EVERYTHING) -> dict:
+def check(prof, blob: bytes, chans: list, *, fader_spec, scope=SCOPE_EVERYTHING,
+          names_now=None) -> dict:
     """Compare the desk, as `blob` and its channel read `chans` hold it, with what a restore of
-    `prof` in `scope` writes. Returns {checked, differ: [phrase]}. No device access.
+    `prof` in `scope` writes. Returns {checked, differ: [phrase]}. No device access. `names_now` is
+    the desk's channel names as they stand ({channel key: name}), checked against NAMES_KEY.
 
     WHAT IS LEFT OUT IS WHAT A RESTORE LEAVES OUT: mutes, which are never written back, the output
     mix matrix, which has its own count in the reply, and the pads."""
@@ -986,6 +1014,13 @@ def check(prof, blob: bytes, chans: list, *, fader_spec, scope=SCOPE_EVERYTHING)
     lines = channels.line_level_channels()
     for ch in prof.get("channels") or []:
         _check_channel(ck, ch, now_chans.get(ch.get("name")) or {}, lines)
+    saved_names = prof.get(NAMES_KEY)
+    if isinstance(saved_names, dict) and names_now is not None:
+        rode = {c["name"]: channel_names.rode_short(c["label"])
+                for c in devices.get_rode_device().every_ui_channel}
+        for key in sorted((set(saved_names) | set(names_now)) & set(rode)):
+            ck.same(f"{rode[key]}'s name", saved_names.get(key, ""), names_now.get(key, ""),
+                    lambda name: name or "RODE's own")
     if scope == SCOPE_EVERYTHING:
         _check_whole(ck, prof, routing, blob)
     return ck.result()

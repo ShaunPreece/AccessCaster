@@ -158,7 +158,7 @@ check("an output this desk does not have is refused rather than saved empty", ba
 with as_device(devices.PRO2):
     # The SCOPE SUFFIX is what the dropdown reads out, so it is pinned: a preset that rewrites
     # everything and one that touches a single output must never sound alike.
-    check("a one-output preset says so", routing_schemes.scope_text(one["scheme"]), "Chat only")
+    check("a one-output preset says so", routing_schemes.scope_text(one["scheme"]), "Chat output only")
     check("a whole-desk one says so", routing_schemes.scope_text(scheme), "every output")
 with as_device(devices.DUO):
     check("scope is answered for the desk in front of you, not the one it was saved on",
@@ -205,7 +205,7 @@ print("\nAPPLY: the writes, and the order they go out in")
 with as_device(devices.PRO2), capture_writes() as w:
     res = routing_schemes.apply({"outputs": {"Chat": scheme["outputs"]["Chat"]}}, pace=0)
 check_true("apply reports ok", res["ok"])
-check("only the output the scheme names is touched", res["outputs"], ["Chat"])
+check("only the output the scheme names is touched", res["outputs"], ["Chat output"])
 check("its mode is written FIRST (leaving Custom would discard the cross-points)",
       w.log[0], ("mode", 8, 2))
 check("every source of the desk is set on that output", len(w.xpts()), len(PRO2_SOURCES))
@@ -302,7 +302,7 @@ check("and none of them is excluded", [e for e in w.xpts() if e[3]], [])
 print("\nDESCRIBE: what the page says before you commit to a scheme")
 with as_device(devices.PRO2):
     text = routing_schemes.describe(b["chat-mic-only"]["scheme"])
-check_true("names the output and the mode", "Sets Chat to a custom mix" in text)
+check_true("names the output and the mode", "Sets Chat output to a custom mix" in text)
 check_true("and says how many sources survive", "carrying 1 of 10 sources" in text)
 # THE COUNT FOLLOWS THE MODE while the stored scheme does not: the page shows 14 rows in Expanded
 # and 10 in Standard, so a fixed denominator would name rows the user cannot see.
@@ -321,7 +321,7 @@ with as_device(devices.PRO2):
 check_true("a scheme naming SOME outputs does not claim to set all of them",
            some.startswith("Sets 5 outputs"))
 check_true("and an output off its own default mode is named, not called normal",
-           "4 to their normal mix, and Chat to the main mix." in some)
+           "4 to their normal mix, and Chat output to the main mix." in some)
 with as_device(devices.DUO):
     warn = routing_schemes.describe(scheme)
 check_true("a scheme with outputs this desk lacks says so up front", "would be skipped" in warn)

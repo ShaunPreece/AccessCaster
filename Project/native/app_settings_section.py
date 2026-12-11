@@ -13,6 +13,7 @@ import wx.lib.scrolledpanel as scrolled
 import announcer
 import app_settings_actions
 import app_updates
+import channel_names
 import clip_warning
 import desk_labels
 import speech
@@ -76,6 +77,10 @@ class AnnouncementsPage(scrolled.ScrolledPanel):
          "Says Main mix clipping when the desk's main mix reaches full scale. Like every "
          "announcement, it is silent during a recording unless announcements stay on while "
          "recording."),
+        ("custom_names_only", "Announce only my own names for channels",
+         channel_names.action_set_only_custom,
+         ("For a channel you have named on its Channel settings tab. Off, it is announced by your "
+          "name and then RODE's, such as Windows, USB 1. On, by your name alone.")),
         ("remember", "Start with announcements the way I left them",
          announcer.action_set_announce_remember,
          "Without this, announcements switch back on every time the app starts."),

@@ -90,7 +90,7 @@ def action_set_output_mode(output_index: int, mode: int) -> dict:
         return {"ok": False, "message": f"Mode {mode} is not valid."}
     with desk_access.hid_lock:
         rcp_transfer.set_output_routing(output_index, mode)
-    return {"ok": True, "message": f"{out['label']} output set to {OUTPUT_MODE_LABEL[mode]}."}
+    return {"ok": True, "message": f"{out['label']} set to {OUTPUT_MODE_LABEL[mode]}."}
 
 
 def action_set_cross_point(output_index: int, source_index: int, excluded: bool) -> dict:

@@ -83,11 +83,10 @@ class FadersPage(scrolled.ScrolledPanel):
 
     def _show_fader(self, force=False):
         """The chosen fader's channel, selected in a list of what it may take. A channel it holds
-        that is not offered (a linked pair, or nothing) is added, so the list still shows what is
-        there."""
+        that is not offered (an empty strip) is added, so the list still shows what is there."""
         index = self.fader.GetSelection()
         code = self.faders["layout"][index]
-        options = [(c, label) for c, label in self.model["channels"]]
+        options = [(c, label) for c, label in self.faders["choices"]]
         if all(c != code for c, _label in options):
             options.append((code, self.faders["labels"][index]))
         self._codes = [c for c, _label in options]

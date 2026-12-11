@@ -160,6 +160,9 @@ Speaks the level for half a minute, then the loudest it got. It is as useful on 
 * Mic type
 Tells the desk which mic is plugged in, so it can set its preamp up to suit. Applying one also loads that mic's own default gain, so expect the gain to move.
 
+* Your name for this channel
+Names the channel everywhere in AccessCaster, such as Windows for USB 1. RØDE's name stays beside it, because the desk's screen and RØDE's app only show RØDE's. Announcements say both, unless you turn on Announce only my own names for channels in App settings, Announcements.
+
 * Presets
 Mic channels only. Apply a ready-made voicing or save your own. The list shows which preset the channel is on, or says it has been changed since.
 
@@ -180,13 +183,13 @@ Every output (your headphones, USB to a computer, Chat to callers, the Bluetooth
 A caller's voice comes into the desk on their own channel. Send them the full mix and they hear themselves a moment late, which is hard to talk over, so Mix Minus leaves them out of what they hear. To build one yourself, use Custom and untick the source marked "back into itself", which is useful with a second computer on USB 2.
 
 * Mix presets
-Save the output mixes under a name and put them back in one press. Each preset's name ends with what it touches: "(every output)" rewrites every mix, while "(Chat only)" changes just that one and is safe mid-show. Three are built in: Everything normal; Chat = my mic only, which keeps your screen reader out of a co-host's ears; and Chat back to normal.
+Save the output mixes under a name and put them back in one press. Each preset's name ends with what it touches: "(every output)" rewrites every mix, while "(Chat output only)" changes just that one and is safe mid-show. Three are built in: Everything normal; Chat = my mic only, which keeps your screen reader out of a co-host's ears; and Chat back to normal.
 
 * Reset all output mixes
 Puts every output back to normal. If muting a channel no longer silences it in your headphones, a headphone output has been left on Custom, and this is the fix. It wipes your custom mixes, so save a preset first.
 
 * Fader assignment
-Choose the channel on each fader, physical or virtual, mic faders included. Picking a channel that is already on another fader swaps the two, and each channel's processing moves with it. Stereo linked inputs joins a pair of mics into one stereo channel on one fader, panned hard left and right. The pair then has its own page under Channels and Processing in place of the two mics, starting with the first mic's processing and mic settings. Unlinking puts the second mic back, and each mic keeps its own settings.
+Choose the channel on each fader, physical or virtual, mic faders included. Picking a channel that is already on another fader swaps the two, and each channel's processing moves with it. Stereo linked inputs joins a pair of mics into one stereo channel on one fader, panned hard left and right. The pair then has its own page under Channels and Processing in place of the two mics, starting with the first mic's processing and mic settings. A linked pair moves between faders like any other channel, and its two mics are not offered on their own while it is linked. Unlinking puts the second mic back, and each mic keeps its own settings.
 
 * Levels
 The levels with no physical fader: the virtual faders, with their mute and solo, and the monitor speakers. On the desk itself, the virtual faders are turned with the encoder, the dial on the desk. If the encoder stops changing them, a channel button has taken it over; press that button again to give it back.
@@ -304,7 +307,7 @@ Name it and press Back up now. It takes seconds, plus about a second for each pa
 Puts the desk back from this computer's copy, which takes a minute or two, longer with many pads. It moves the monitor speaker level, so turn your speakers down first. A backup marked "made on the desk" was taken on the touchscreen or in RODE's app, so it has no copy here and is restored the desk's own way instead, which can occasionally lock the desk up: the dialog tells you before you start. When a restore from this computer's copy finishes, the desk is read back and the result says whether everything matches the backup, or names the settings that differ.
 
 * Restore setup only
-For moving between set-ups, such as a line source on one fader for one show and four microphones for another. It puts back which channel is on which fader, linked pairs included, the virtual fader levels, and each channel's input settings, effects and processing. Everything else stays as it is now: the recording and USB settings, the output mixes, the headphone types, the monitor speaker level, the desk's own settings and your SMART pads. The desk's sound devices do not drop out, and it takes about half a minute. Save each set-up as a backup first; a backup made on the desk cannot be used this way.
+For moving between set-ups, such as a line source on one fader for one show and four microphones for another. It puts back which channel is on which fader, linked pairs included, the virtual fader levels, and each channel's input settings, effects and processing, and your own names for the channels. Everything else stays as it is now: the recording and USB settings, the output mixes, the headphone types, the monitor speaker level, the desk's own settings and your SMART pads. The desk's sound devices do not drop out, and it takes about half a minute. Save each set-up as a backup first; a backup made on the desk cannot be used this way.
 
 * Rename and delete
 Renaming only changes the name on this computer, so a backup made on the desk cannot be renamed. Deleting removes both copies and cannot be undone.

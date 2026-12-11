@@ -182,10 +182,10 @@ def fader_label(i: int, spec=None) -> str:
 
 
 def channel_name(code, spec=None) -> str:
-    """The channel on a fader as it is spoken, or "empty (no channel)" for an empty strip."""
+    """The channel on a fader as the window names it, or "empty (no channel)" for an empty strip."""
     if is_empty_fader(code):
         return "empty (no channel)"
-    return change_words.source_name(code, spec)
+    return change_words.source_name(code, spec, announced=False)
 
 
 def follow_levels(old_vec, new_vec, levels_before, spec) -> str:
@@ -252,26 +252,38 @@ def read_fader_vector(blob=None, spec=None):
     return [cis[i] if i < len(cis) else None for i in range(spec.count)]
 
 
-def _fader_channel_options(spec) -> list:
-    """[code, name] for every channel a fader may take in the USB mode last published. It changes
-    with the mode (Expanded adds Game, Music, A and B and renames USB 1), so the live read carries it
-    as well as the static model."""
+def fader_choices(layout, spec=None) -> list:
+    """[code, name] for every channel a fader may take with `layout` on the desk: the one answer to
+    "what may go on a fader", shown by the Fader assignment page and enforced by `action_set_fader`.
+
+    It depends on the layout, not just the device. A stereo-linked pair on a fader is offered in
+    its lower mic's place, so it can be moved like any channel, and its two mics are not offered:
+    one of them on a fader of its own while linked would be heard twice. A pair that is NOT linked is
+    never offered, since putting one on a fader is a link, which `action_set_stereo_link` makes. It
+    also changes with the USB mode (Expanded adds Game, Music, A and B and renames USB 1)."""
+    spec = spec or active_faders()
     expanded = channels.usb_expanded()
     labels = spec.labels_for(expanded)
-    return [[code, labels.get(code, str(code))] for code in spec.code_order_for(expanded)]
+    movable_pairs = _stereo_link_gate() is None
+    out = []
+    for code in spec.code_order_for(expanded):
+        pair = spec.pair_swallowing(code, layout)
+        if pair is None:
+            out.append([code, labels.get(code, str(code))])
+        elif movable_pairs and code == spec.pair_map[pair][0]:
+            out.append([pair, labels.get(pair, str(pair))])
+    return out
 
 
 def fader_model() -> dict:
-    """Static layout the Fader assignment UI renders: the connected device's faders + the
-    channels that can be placed on them (device-aware, see devices.FaderSpec)."""
+    """Static layout the Fader assignment UI renders: the connected device's faders and its stereo
+    pairs (device-aware, see devices.FaderSpec)."""
     spec = active_faders()
     return {
         "faders": [{"index": i, "label": fader_label(i, spec), "physical": i < spec.physical}
                    for i in range(spec.count)],
-        # THE DROPDOWN AND THE WRITE GATE MUST OFFER THE SAME SET, or Expanded's four inputs are
-        # either refused after being chosen or missing from the list that can choose them. Both
-        # come off `code_..._for`, so there is one answer to "what may go on a fader".
-        "channels": _fader_channel_options(spec),
+        # What each fader may take is not here: it depends on the live layout, so the read carries
+        # it as `choices` (`fader_choices`).
         "read_only": fader_write_gate() is not None,
         # The PAIRS are static (which links exist, and what to call them); whether each is currently
         # linked is live state and arrives with the layout read, not from here.
@@ -581,6 +593,27 @@ def _tidy_fader_target(vec, fader_index, code, order):
     return target
 
 
+def _not_offered(code: int, vec, spec) -> str:
+    """Why `fader_choices` leaves `code` out, as a sentence."""
+    pair = spec.pair_swallowing(code, vec)
+    if pair is not None:
+        return (f"{channel_name(code, spec)} is linked into {channel_name(pair, spec)}. Move the "
+                f"pair, or unlink it first.")
+    if code in spec.pair_map and code in vec:
+        return f"Moving a linked pair is not enabled on the {devices.get_active_device().name} yet."
+    if code in spec.pair_map:
+        return f"{channel_name(code, spec)} is not linked. Link it with its switch on this page."
+    return f"{channel_name(code, spec)} cannot go on a fader right now."
+
+
+def _drop_lost_links(old, new, spec) -> None:
+    """Take and discard the link record that linking parked, for each pair a layout write took off
+    the faders: the unlink that would take it never happens. Caller holds the HID lock."""
+    for pair in spec.pair_map:
+        if pair in old and pair not in new:
+            channels.take_link(_layout_store_key(), pair)
+
+
 def action_set_fader(fader_index: int, code: int) -> dict:
     """Put channel `code` on fader `fader_index` (0-based) on the connected device. Always
     produces a valid layout: the displaced channel swaps onto wherever `code` used to sit, and
@@ -593,16 +626,13 @@ def action_set_fader(fader_index: int, code: int) -> dict:
     spec = active_faders()
     if not 0 <= fader_index < spec.count:
         return {"ok": False, "message": f"Fader {fader_index + 1} is not valid."}
-    # THE OFFERED SET WIDENS IN EXPANDED, where Game, Music, A and B become real inputs. In
-    # Standard they are nameable but not assignable: putting one on a fader there gives somebody a
-    # channel that can never carry audio.
-    if code not in spec.code_set_for(channels.usb_expanded()):
-        return {"ok": False, "message": f"Channel code {code} is not assignable."}
     chain_note = ""
     try:
         with desk_access.hid_lock:
             blob = rcp_read.read_model()
             vec = read_fader_vector(blob, spec)
+            if all(c != code for c, _name in fader_choices(vec, spec)):
+                return {"ok": False, "message": _not_offered(code, vec, spec)}
             old = vec[fader_index]
             if code == old:
                 return {"ok": True, "faders": vec,
@@ -629,6 +659,7 @@ def action_set_fader(fader_index: int, code: int) -> dict:
             # The layout IS the processing/effects strip map (channels._strip_index), so a stale
             # cached vector here would address the next processing write to the old strip.
             new = read_fader_vector(spec=spec)
+            _drop_lost_links(vec, new, spec)
             if chains_before is not None:
                 chain_note = follow_chains(vec, new, chains_before)
             if levels_before is not None:
@@ -696,9 +727,7 @@ def restore_layout(target, spec, expanded: bool, write, inherits=()) -> dict:
         else:
             refused.append((i, code))
     new = read_fader_vector(spec=spec)
-    for pair in spec.pair_map:
-        if pair in old and pair not in new:
-            channels.take_link(_layout_store_key(), pair)
+    _drop_lost_links(old, new, spec)
     note = (follow_chains(old, new, chains_before, inherits)
             if chains_before is not None else "")
     return {"refused": refused, "note": note}

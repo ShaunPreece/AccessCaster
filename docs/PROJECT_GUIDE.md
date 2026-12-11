@@ -1133,12 +1133,16 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   and the unlink that returns it can be days later.
 - **`take_chain` POPS.** A parked chain that stayed parked would be re-applied on the next return and
   overwrite whatever the user had since dialled in.
-- **A STEREO-LINKED PAIR IS A SOURCE CODE (4 / 5 / 6), so it must be NAMEABLE BUT NEVER ASSIGNABLE.**
-  `FaderSpec.all_labels` names it; `code_set` and `code_order` must not contain it. If a pair code
-  reached `code_set`, the UI would offer "Mic 1 + 2" as a drop target beside "Mic 1" and
-  `_tidy_fader_target` would gap-fill with it, so a mic would be both linked and on its own fader.
+- **A STEREO-LINKED PAIR IS A SOURCE CODE (4 / 5 / 6), so it must be NAMEABLE BUT NEVER IN THE STATIC
+  ASSIGNABLE SET.** `FaderSpec.all_labels` names it; `code_set` and `code_order` must not contain it,
+  or `_tidy_fader_target` would gap-fill with it, so a mic would be both linked and on its own fader.
   Asserted in `test_specs.py`. For the same reason the tidy asks `pair_swallowing` before deciding a
   mic has gone missing: a linked mic is not absent, it is inside the pair.
+- **WHAT A FADER MAY TAKE IS `faders.fader_choices(layout)`, FOR BOTH THE PAGE AND THE WRITE.** It
+  depends on the live layout: a pair already linked is offered in its lower mic's place, so it moves
+  like any channel, and its two mics are not offered while it is linked. An unlinked pair is never
+  offered, since putting it on a fader IS a link. The page lists it and `action_set_fader` refuses
+  anything outside it, so the two cannot disagree. Pinned by `test_chain.py`.
 - **A LINKED PAIR IS A CHANNEL OF ITS OWN, AND A MIC IS ADDRESSED BY CHANNEL NAME, NEVER BY NUMBER.**
   The desk plays a pair through INPUTSOURCE[pair code] and the strip it sits on; the two mics' own
   inputs and strips reach nothing while it is linked (ear-proven, RODECASTER_PROTOCOL 6.5). So
@@ -1249,15 +1253,24 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   **A channel the connected desk does not carry REFUSES** (`channels._channel_strip`); it never falls
   back to a fixed strip number. With a fallback, Mic 3 in a Pro II profile restored onto a Duo lands
   its chain on Duo strip 2, which holds Bluetooth. `test_duo_parity` asserts the refusal.
+- **THE USER'S CHANNEL NAMES ARE IN THE DEVICE MODEL ITSELF.** `devices.get_active_device` returns
+  the model with every label renamed (`channel_names.named`: "Windows (USB 1)", and the same key's
+  output "Windows output (USB 1)"), so nothing that names a channel asks for the names separately.
+  Keys and codes are never renamed. Never compare a label with a RODE string; take RODE's name
+  from `devices.get_rode_device`. Speech alone may drop the RODE half, through
+  `channel_names.spoken` in `change_words`; the window always shows both (`faders.channel_name`
+  passes `announced=False`). A profile carries them (`profiles.NAMES_KEY`), and both restore
+  scopes make its set the desk's whole set. Pinned by `test_channel_names.py`.
 - **NAME A SOURCE CODE FROM `FaderSpec.all_labels`, NEVER FROM THE ASSIGNABLE LIST.** A stereo-linked
   pair is its OWN source code (4, 5, 6) and can sit in the fader vector, but it is deliberately NOT
-  assignable, so the assignable-only map cannot name it. `code_label` was that map and is DELETED
+  in the static assignable set, so the assignable-only map cannot name it. `code_label` was that map and is DELETED
   (2nd September 2026) rather than fixed, because three of its four callers had the bug and the
   fourth was one link away from it: the announcer said "0 percent, Source 4" out loud for a linked
   Mic 1 + 2, which Shaun heard while the live caps suite was linking them. **Naming is the WIDE set
   (`all_labels`), writing is the NARROW one (`code_set_for` / `code_order_for`)** - and they must stay apart,
-  because a pair code in `assignable` would let the UI offer "Mic 1 + 2" as a drop target and let
-  `_tidy_fader_target` gap-fill with it. Pinned by `test_announcer.py`.
+  because a pair code in `assignable` would let the UI offer an unlinked "Mic 1 + 2" as a drop
+  target and let `_tidy_fader_target` gap-fill with it (a pair already linked is offered through
+  `fader_choices`). Pinned by `test_announcer.py`.
 - **`channelWirelessMute` IS IN THE CHANNEL BLOCK, PER STRIP, NOT IN THE INPUT TABLE.** It sits on
   exactly the nodes `channelOutputMute` and `channelCueEnable` sit on (`rcp_transfer.channel_key(strip)`, ten
   of them, read off a live tree 2nd September 2026), so it is written with
