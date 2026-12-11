@@ -25,7 +25,12 @@ APP = "accesscaster"
 # names the architecture the interpreter was BUILT for. That is this build's
 # own architecture: an x64 build running emulated on an ARM64 PC is still the
 # x64 build, and is updated with x64 installers.
-_PLATFORMS = {"win-amd64": "windows-x64", "win-arm64": "windows-arm64"}
+#
+# Linux's build is the app's own Python files run on the system's Python, so its tarball holds
+# nothing tied to the architecture; the folder still names one, as the others do, and only x86_64
+# is published.
+_PLATFORMS = {"win-amd64": "windows-x64", "win-arm64": "windows-arm64",
+              "linux-x86_64": "linux-x64"}
 
 
 def platform_for(build):

@@ -11,12 +11,19 @@ word on Hazel, 650 ms after), so in a fast run of phrases, a fader moving, each 
 off the last before any of it is heard.
 
 `enabled` IS THE ANNOUNCEMENTS SWITCH, enforced in `_submit`; `announcer.py` sets and clears it.
+
+WHERE THE SCREEN READER SPEAKS (`speech_engine.SCREEN_READER`, Linux), each newest phrase is handed
+to it instead: it is heard in the screen reader's voice, on its output, at its volume. Cues are
+still ours, played by `wave_player` on the system's default output, where the screen reader
+speaks too, and `volume` scales the cues alone. When the player has just failed, `tone` reports
+no cue for `_CUE_RETRY_S`, so the caller speaks the words.
 """
 from __future__ import annotations
 
 import array
 import os
 import threading
+import time
 import wave
 from dataclasses import dataclass
 
@@ -29,6 +36,9 @@ import wording
 
 enabled = threading.Event()
 
+# What the volume setting is called: where the screen reader speaks, it sets the cues alone.
+VOLUME_NAME = "Tone volume" if speech_engine.SCREEN_READER else "Announcement volume"
+
 # Which output device announcements go to (a name from speech_lists()); "" = the system
 # default. When the default output is the RODECaster, speech arrives on
 # USB 1 and is inaudible while another channel is SOLOed (the cue bus replaces the headphone feed)
@@ -40,7 +50,8 @@ chosen_output = ""
 # Which voice speaks them ("" = the system's default voice).
 chosen_voice = ""
 
-# How loud announcements are, 0-100. It scales our own samples, so it changes ONLY our speech:
+# How loud announcements are, 0-100. It scales our own samples, so it changes ONLY our speech
+# (only our cues where the screen reader speaks, `speech_engine.SCREEN_READER`):
 # the system volume, other apps and the desk's own audio are untouched. It exists because at
 # full volume the announcer talks over what you are actually listening to while riding the faders.
 # Persisted, because a level you have to set again every launch is no use.
@@ -224,17 +235,22 @@ class _Engine:
 
     def _cue(self, path: str) -> bytes | None:
         """A cue's samples, or None if the file cannot be played, in which case its words are spoken
-        instead. Played untrimmed: the ring's leading silence lets the output settle before the
-        sound starts."""
-        if path not in self._cues:
-            try:
-                with wave.open(path, "rb") as w:
-                    ok = (w.getframerate() == self.SAMPLE_RATE and w.getnchannels() == 1
-                          and w.getsampwidth() == 2)
-                    self._cues[path] = w.readframes(w.getnframes()) if ok else None
-            except (OSError, wave.Error):
-                return None
-        return self._cues[path]
+        instead."""
+        return _cue_samples(self._cues, path)
+
+
+def _cue_samples(cache: dict, path: str) -> bytes | None:
+    """A cue's samples, read once into `cache`, or None if the file cannot be played. Played
+    untrimmed: the ring's leading silence lets the output settle before the sound starts."""
+    if path not in cache:
+        try:
+            with wave.open(path, "rb") as w:
+                ok = (w.getframerate() == tones.SAMPLE_RATE and w.getnchannels() == 1
+                      and w.getsampwidth() == 2)
+                cache[path] = w.readframes(w.getnframes()) if ok else None
+        except (OSError, wave.Error):
+            return None
+    return cache[path]
 
 
 def _output_device(synth, output: str):
@@ -263,8 +279,75 @@ def _scaled(pcm: bytes, percent: int) -> bytes:
 
 def _speech_thread() -> None:
     """Play whatever is newest, one item at a time, and close the device once speech goes quiet."""
+    if speech_engine.SCREEN_READER:
+        _hand_over_until_stopped()
+        return
     with speech_engine.apartment():
         _speak_until_stopped()
+
+
+def _hand_over_until_stopped() -> None:
+    """Each newest phrase to the screen reader, whatever `volume` is, and each cue played on the
+    default output at `volume`. A phrase counts as played once it is handed over, since the screen
+    reader says nothing of when it is heard."""
+    global _pending
+    player = wave_player.Player(tones.SAMPLE_RATE)
+    cues: dict = {}
+    while not _stopping.is_set():
+        if not _wake.wait(1.0):
+            player.idle()
+            continue
+        if _stopping.is_set():
+            break
+        with _pending_lock:
+            item, _pending = _pending, None
+            _wake.clear()
+            _interrupt.clear()
+        if item is None:
+            continue
+        try:
+            if item.cue_path:
+                _play_cue(player, cues, item.cue_path)
+            else:
+                speech_engine.announce(item.text)
+        except Exception as exc:
+            diagnostics.event("announcer.speech_failed", str(exc), text=item.text[:90])
+            if item.cue_path:
+                _cue_failed()
+                player.close()
+        finally:
+            _release(item)
+    player.close()
+
+
+# After a cue fails to play where the screen reader speaks, cues are refused for this long, so the
+# callers speak their words; then the player is tried afresh, in case the sound server is back.
+_CUE_RETRY_S = 60.0
+_cue_fault_at: float | None = None
+
+
+def _cue_failed() -> None:
+    global _cue_fault_at
+    _cue_fault_at = time.monotonic()
+
+
+def _cues_refused() -> bool:
+    """Where the screen reader speaks, whether a cue is refused, so the caller speaks its words:
+    at a tone volume of 0, which silences the tones and not what they stand for, and for a while
+    after the player failed."""
+    if volume <= 0:
+        return True
+    fault = _cue_fault_at
+    return fault is not None and time.monotonic() - fault < _CUE_RETRY_S
+
+
+def _play_cue(player, cues: dict, path: str) -> None:
+    """One cue on the default output at `volume`, which nothing cuts off. Raises OSError when it
+    cannot be played."""
+    pcm = _cue_samples(cues, path)
+    if pcm is None:
+        raise OSError(f"The cue {path} cannot be played")
+    player.play(_scaled(pcm, volume))
 
 
 def _speak_until_stopped() -> None:
@@ -378,6 +461,8 @@ def tone_and_wait(name: str, despite_off: bool = False) -> bool:
 
 
 def _tone(name: str, despite_off: bool, done: threading.Event | None) -> bool:
+    if speech_engine.SCREEN_READER and _cues_refused():
+        return False
     try:
         path = tones.tone_path(name)
     except Exception as exc:
@@ -414,6 +499,8 @@ class Loop:
                 self._play_until_stopped(player, path)
         except Exception as exc:
             diagnostics.event("announcer.loop_failed", str(exc))
+            if speech_engine.SCREEN_READER:
+                _cue_failed()
         finally:
             player.close()
             self._cut.close()
@@ -422,15 +509,17 @@ class Loop:
         """A method of its own so the Synth is gone before the apartment closes."""
         with wave.open(path, "rb") as w:
             pcm = _scaled(w.readframes(w.getnframes()), volume)
-        device = _output_device(speech_engine.Synth(tones.SAMPLE_RATE), chosen_output)
+        device = (wave_player.DEFAULT_DEVICE if speech_engine.SCREEN_READER
+                  else _output_device(speech_engine.Synth(tones.SAMPLE_RATE), chosen_output))
         while pcm and not self._stopped.is_set() and player.play(pcm, device, self._cut):
             pass
 
 
 def start_loop(name: str, delay_s: float = 0.0) -> Loop | None:
     """Repeat the named cue until the returned loop's `stop`. None, and nothing plays, with
-    announcements off (like every cue), in a test run, or for a cue we do not have."""
-    if not enabled.is_set() or SILENT:
+    announcements off (like every cue), in a test run, for a cue we do not have, or while cues
+    are refused where the screen reader speaks (`_cues_refused`)."""
+    if not enabled.is_set() or SILENT or (speech_engine.SCREEN_READER and _cues_refused()):
         return None
     try:
         path = tones.tone_path(name)
@@ -447,6 +536,11 @@ def action_set_announce_volume(percent: int) -> dict:
     global volume
     volume = clamp_volume(percent)
     settings_file.update(announcer_volume=volume)
+    if speech_engine.SCREEN_READER:
+        # The screen reader speaks the words at its own volume, so this scales the cues alone.
+        msg = f"Tone volume {volume} percent." if volume else "Tones are silenced."
+        say(msg)
+        return {"ok": True, "volume": volume, "message": msg}
     msg = (f"Announcement volume {volume} percent." if volume
            else "Announcements are silenced.")
     if volume:

@@ -27,8 +27,8 @@ TITLE = "Help and About"
 SUPPORT_URL = "https://slightperception.com/support/"
 CREDIT = "Version {}. Developed by Shaun Preece."
 SUPPORT_TOPIC = "Support this project"
-SYSTEM = "Mac" if sys.platform == "darwin" else "Windows"
-_MARK = re.compile(r"^\[(Windows|Mac)\] ")
+SYSTEM = {"darwin": "Mac", "linux": "Linux"}.get(sys.platform, "Windows")
+_MARK = re.compile(r"^\[(Windows|Mac|Linux)\] ")
 
 
 def slug(title):
@@ -64,8 +64,8 @@ def _blocks(lines, start):
 
 
 def topics(path=None, system=SYSTEM):
-    """[(key, title, text)] from help.txt as `system` ("Windows" or "Mac") reads it, the first
-    topic opening with the version."""
+    """[(key, title, text)] from help.txt as `system` ("Windows", "Mac" or "Linux") reads it, the
+    first topic opening with the version."""
     with open(path or resource_path("help", "help.txt"), encoding="utf-8-sig") as fh:
         lines = fh.read().splitlines()
     # (level, title, first body line number, body lines)
