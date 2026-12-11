@@ -97,8 +97,10 @@ it and must be checked against the app before it is believed.
 ## Routing / outputs / monitoring
 
 - Per-output mix mode (Main/MixMinus/Custom)
-- Custom mix cross-point include/exclude
-- Cross-point LEVEL (per source per output)
+- Custom sub-mix, each source muted (left out of that output)
+- Custom sub-mix, each source linked to its fader, with an offset from it that it keeps as the
+  fader moves
+- Custom sub-mix, each source unlinked at a level of its own in that output
 - Live matrix state read
 - "Chat = my mic only" co-host preset
 - SAVED MIX PRESETS (the output mixes under a name)
