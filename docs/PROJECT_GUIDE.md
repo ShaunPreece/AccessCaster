@@ -224,6 +224,17 @@ Say these plainly, because each one cost real hardware time to settle:
 - **A static IP.** `staticIpSet` accepts a write, but `ipAddress`, `subnetMask` and `gateway` are
   read-only REPORTS of what the interface currently has, so there is nothing to express the address
   you want with. A flag with no operands.
+- **Ducking timing.** `duckerDepth` is the ducker's only setting, in 1.7.7 and in RODE's 2.0.0
+  test firmware alike. How fast the other channels come back in a gap between words is fixed in the
+  engine, and Mic 1's noise-gate hold does not move it: the ducker listens before the gate (heard,
+  11th December 2026).
+- **Back Channel from the buttons.** Listen and Mute pressed together, tapped or held, change
+  `channelOutputMute`, `channelCueEnable` and the channel's `mixMute` cells, exactly as the two
+  buttons do one at a time, and nothing else in the whole model (a full-model diff, 11th December
+  2026). Only the Back Channel PAD sets `channelTalkbackEnable`.
+- **Check for Licence.** `sipLicenceCheck` written True stays True and moves nothing else on an
+  unlicensed desk, so it cannot be told apart from a stored flag.
+- **The weak power supply warning.** A touchscreen screen only; no property reports it.
 
 Each of these is filed as **PROVED INACTIVE** rather than "not built yet", which is a distinction
 worth keeping in your own notes: it tells the next person "tested and dead" instead of leaving them
@@ -1493,8 +1504,9 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   all twenty properties, compared as float32, against `pad_records.expected_effect_object`, which
   reads the same `_EFFECTS` table the create writes. Never narrow it to the engines that are on: the
   object is the whole of what a rebuild would write, and a partial compare could leave a pad wrong
-  that a rebuild would have fixed. The pad must also rest disengaged with `padEffectTriggerMode` 1,
-  and the pool must be clean. `test_fx_skip_live` is the hardware proof (all six factory pads match;
+  that a rebuild would have fixed. The pad must also rest disengaged on the saved `padEffectInput`
+  and `padEffectTriggerMode` (Mic 1 and latching for a profile saved before they were kept), and
+  the pool must be clean. `test_fx_skip_live` is the hardware proof (all six factory pads match;
   a one-param edit is caught).
 - **Keep the pool clean, and remove each kind of orphan only its own way** (`SOUNDPADS.md`
   section 5). An ATTACHED orphan (effectsIdx stored last) goes by bare bind + clear; a delete by

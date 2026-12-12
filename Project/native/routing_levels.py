@@ -11,7 +11,8 @@ import master_outputs
 import mute_solo
 from native import a11y
 from native.calls import call
-from native.controls import AppliedChoice, Slider, Switch, percent_words, set_choices
+from native.controls import (AppliedChoice, Slider, Switch, channel_level_words, percent_words,
+                             set_choices)
 from native.pages import gap, group, labelled, page_body, select
 
 TITLE = "Levels"
@@ -90,7 +91,7 @@ class LevelsPage(scrolled.ScrolledPanel):
             self, parent, sizer, "Level", 0, 100,
             self._fader_send(faders.action_set_fader_level),
             lambda: self._fader_value("percent"), lambda _value: None,
-            words=percent_words)
+            words=channel_level_words)
         self.fader_mute = Switch(
             self, parent, sizer, "Mute", self._fader_send(mute_solo.action_set_fader_mute),
             lambda: self._fader_value("muted"), lambda _on: None)

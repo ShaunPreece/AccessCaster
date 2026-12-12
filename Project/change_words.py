@@ -146,13 +146,21 @@ def _input_name(key) -> Optional[str]:
 
 # ---- words -----------------------------------------------------------------------------------
 
-def level_words(name: str, level: float, *, name_first: bool, say_percent: bool = True) -> str:
+def level_words(name: str, level: float, *, name_first: bool, say_percent: bool = True,
+                channel: bool = False) -> str:
     """THE one place a level is turned into words.
 
     A LEVEL MOVED -> number first: "USB 2 (Main Stereo)" takes about a second, and each new update
     cuts off the phrase before it, so a name first means the number never arrives until the
     movement stops. SOMETHING WAS SELECTED -> name first: nothing has moved yet, and the question is
-    what you have got. `say_percent` is dropped during a run of updates, where the unit is obvious."""
+    what you have got. `say_percent` is dropped during a run of updates, where the unit is obvious.
+    A `channel` level is worded by desk_labels.channel_level_words: unity, decibels or percent, as
+    the speech setting chooses."""
+    if channel:
+        words = desk_labels.channel_level_words(level)
+        if not say_percent and words.endswith(" percent"):
+            words = words[:-len(" percent")]
+        return f"{name} {words}" if name_first else f"{words}, {name}"
     pct = wording.percent(level)
     if name_first:
         return f"{name} {pct} percent" if say_percent else f"{name} {pct}"
@@ -250,13 +258,15 @@ def describe(name: str, value, kind: str, key, was) -> Optional[Change]:
         level, linked = now
         if linked:
             # A linked cross-point follows the fader: the change is the fader's own level.
-            return Change(("level", src), level_words(source_name(src), level, name_first=False),
+            return Change(("level", src), level_words(source_name(src), level, name_first=False,
+                                                      channel=True),
                           source=src)
         if (before is not None and not before[1]
                 and wording.percent(before[0]) == wording.percent(level)):
             return None          # only the fader under it moved
         return Change(("send", out, src), level_words(
-            f"{source_name(src)} in {output_name(out)}", level, name_first=False), source=src)
+            f"{source_name(src)} in {output_name(out)}", level, name_first=False, channel=True),
+            source=src)
     if name == "mixDisabled":
         cell = rcp_transfer.cross_point_of(key)
         if cell is None:

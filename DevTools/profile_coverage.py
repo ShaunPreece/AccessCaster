@@ -84,6 +84,7 @@ PAD_SAVED = {
     "padIdx": "grid", "padType": "type", "padName": "name", "padColourIndex": "colour",
     "padGain": "gain", "padLoop": "loop", "padReplay": "replay", "padMixerMode": "mixer_mode",
     "padPlayMode": "play_mode", "padMixerTriggerMode": "mixer_trigger",
+    "padEffectInput": "fx_input", "padEffectTriggerMode": "fx_trigger",
     "padFilePath": "file (the audio itself is copied into the profile folder)",
     "padMixerBackChannelBluetooth": "back_channel", "padMixerBackChannelCallMe1": "back_channel",
     "padMixerBackChannelCallMe2": "back_channel", "padMixerBackChannelCallMe3": "back_channel",
@@ -221,6 +222,8 @@ RESTORED_BY = {
     "padPlayMode": "soundpad.restore_pads -> set_play_mode, written BEFORE loop (selecting One "
                    "Shot clears padLoop).",
     "padMixerTriggerMode": "soundpad.restore_pads -> set_mixer_trigger (latching / momentary).",
+    "padEffectInput": "soundpad.restore_pads, after the voice-FX create, when not Mic 1.",
+    "padEffectTriggerMode": "soundpad.restore_pads, after the voice-FX create, when not latching.",
     "padTriggerCustom": "soundpad.restore_pads -> set_trigger_mapping, written with the numbers it "
                         "gates (the desk ignores them without it).",
     "padTriggerType": "soundpad.restore_pads -> set_trigger_mapping (Control Change or Note), when "
@@ -386,10 +389,6 @@ NOT_SAVED = {
     "storageVolumeErase": ("ok", "A COMMAND, and it ERASES a card or drive. Restoring it would "
                                  "wipe somebody's recordings."),
     "updateCheckRequested": ("ok", "A COMMAND: ask the desk to check for a firmware update."),
-    "padEffectInput": ("ok", "Which mic a voice-FX pad processes; written by the create path from "
-                             "the recipe. Carried by fx_stack, not as a property."),
-    "padEffectTriggerMode": ("ok", "Voice-FX trigger mode; written by the create path from the "
-                                   "recipe."),
     # ---- voice-FX engine parameters: carried by the RECIPE, not property by property --------
     "distortionOn": ("ok", "Voice-FX engine parameter. A pad backup stores the effect's RECIPE "
                            "(name + full stack), and restore rebuilds the engine from it. CAVEAT: "

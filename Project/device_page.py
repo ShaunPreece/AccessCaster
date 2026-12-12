@@ -93,6 +93,8 @@ UNIT_SETTINGS_NOT_ON_PAGE = {
                      "second copy on the Device page would be two controls for one setting, which "
                      "is worse than none.",
     "outputBTMute": "Has its own control beside the monitor mute, for the same reason.",
+    "duckerDepth": "Has its own control in a Ducking pad's settings, the one place someone setting "
+                   "up ducking looks. Desk-wide, so every Ducking pad uses it.",
     "outputBTLevel": "Has its own control: the Bluetooth output level, next to the two mutes. It "
                      "is a level rather than a desk preference, so it belongs with the other "
                      "levels.",

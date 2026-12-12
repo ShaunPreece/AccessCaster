@@ -17,6 +17,7 @@ import _testkit
 import announcer
 import change_words
 import channels
+import desk_labels
 import desk_live
 import desk_model
 import devices
@@ -34,6 +35,10 @@ from _testkit import addr, check, check_true, patched, push, where
 from _testkit import v_bool, v_float, v_int, v_str
 
 service.install_announcer_hooks()   # the mixer pads' quiet
+
+# These checks are about timing and naming, so channel levels are spoken as percents throughout;
+# the decibel wording has checks of its own near the end.
+desk_labels.value_speech = "percent"
 
 # PIN THE DESK. This suite asserts Pro II strip names and spoken labels, so with a Duo attached it
 # would fail on the Duo's different channel set and look like a regression. Offline tests must not
@@ -379,7 +384,7 @@ announcer.handle_report(enc_release, st)
 check("the release is what announces", SPOKEN, ["Select"])
 SPOKEN.clear()
 announcer.handle_report(xpoint_packet(8, 0, 0.72), st)     # source 8 = Chat, one click
-check("first click names it immediately, no waiting", SPOKEN, ["72 percent, Chat"])
+check("first click names it immediately, no waiting", SPOKEN, ["unity, Chat"])
 check("and nothing is left pending for the settle", st["levels"], {})
 SPOKEN.clear()
 st["levels_at"] = time.monotonic() - (announcer._SETTLE_S + 0.05)
@@ -563,7 +568,7 @@ st = fresh_st()
 SPOKEN.clear()
 announcer.handle_report(encsig_packet(1), st)
 announcer.handle_report(xpoint_packet(8, 0, 0.72), st)
-check("a turn that moves a level announces the level", SPOKEN, ["72 percent, Chat"])
+check("a turn that moves a level announces the level", SPOKEN, ["unity, Chat"])
 check("and cancels the not-linked warning", st.get("enc_turn_at"), None)
 SPOKEN.clear()
 announcer.flush_pending(st)
@@ -814,7 +819,8 @@ SPOKEN.clear()
 announcer.announce_mute(0, False)
 check("with the announcer off, nothing is said", SPOKEN, [])
 
-# A MIC strip: gain in dB.
+# A MIC strip: gain in dB, which is a real unit, so these run on the real-units setting.
+desk_labels.value_speech = "units"
 st = fresh_st()
 SPOKEN.clear()
 announcer.handle_report(chan_gain_packet(b"inputMicrophoneGain", 0x6E, 66), st)
@@ -833,6 +839,7 @@ check("and it cancels the not-linked warning", st.get("enc_turn_at"), None)
 SPOKEN.clear()
 announcer.flush_pending(st)
 check("so nothing calls it unlinked", SPOKEN, [])
+desk_labels.value_speech = "percent"
 
 # An unknown selector is not announced as some phantom channel, but still counts as movement.
 st = fresh_st()
@@ -999,7 +1006,7 @@ with patched((rcp_transfer, {"send_record": sent}), (announcer, {"live_state": N
     SPOKEN.clear()
     announcer.handle_report(xpoint_packet(9, 0, 0.70), st)
     check("and a hand on that same fader is audible again once the window passes",
-          SPOKEN, ["70 percent, USB 2 (Secondary)"])
+          SPOKEN, ["unity, USB 2 (Secondary)"])
 
     # A MUTE, keyed by strip index (Mic 2 sits on fader 7 = strip 6 in this layout).
     announcer.mark_self_mute(6)
@@ -1017,8 +1024,10 @@ with patched((rcp_transfer, {"send_record": sent}), (announcer, {"live_state": N
     announcer.handle_report(chan_gain_packet(b"inputMicrophoneGain", 0x6E, 44), st)
     check("a gain set from the app is not spoken back", SPOKEN, [])
     announcer._self_writes[("gain", "Mic 1 gain")] = time.monotonic() - (announcer._SELF_ECHO_S + 0.1)
+    desk_labels.value_speech = "units"
     announcer.handle_report(chan_gain_packet(b"inputMicrophoneGain", 0x6E, 45), st)
     check("but the encoder moving that gain does", SPOKEN, ["45 d B, Mic 1 gain"])
+    desk_labels.value_speech = "percent"
     announcer.live_state = None
     announcer._self_writes.clear()
 
@@ -1095,6 +1104,39 @@ print("\nONE FORMATTER, TWO WORD ORDERS, AND THEY MUST STAY OPPOSITE")
 # to a single order would break one of them, so assert both from the shared function itself.
 check("a level that MOVED leads with the number, because the name gets cut off mid-turn",
       change_words.level_words("Mic 1", 0.30, name_first=False), "30 percent, Mic 1")
+# The unity band, 66 to 74 percent, is flat at 0 dB on the desk, so a channel level in it says unity.
+check("a channel level at the bottom of the unity band says unity",
+      change_words.level_words("Mic 1", 0.66, name_first=False, channel=True), "unity, Mic 1")
+check("and at the top, name first when selected",
+      change_words.level_words("Mic 1", 0.74, name_first=True, channel=True), "Mic 1 unity")
+check("just outside the band it is a percent again",
+      change_words.level_words("Mic 1", 0.75, name_first=False, channel=True),
+      "75 percent, Mic 1")
+check("a monitor level in the band is still a percent",
+      change_words.level_words("Monitor", 0.70, name_first=False), "70 percent, Monitor")
+check("a channel level at 0 is fully down, not off",
+      change_words.level_words("Mic 1", 0.0, name_first=False, channel=True), "0 percent, Mic 1")
+desk_labels.value_speech = "units"
+check("in real units a channel level is its gain on the measured curve",
+      change_words.level_words("Mic 1", 0.30, name_first=False, channel=True),
+      "-18 decibels, Mic 1")
+check("the top of the fader is +6 dB",
+      change_words.level_words("Mic 1", 1.0, name_first=True, channel=True), "Mic 1 6 decibels")
+check("between two measured points it is interpolated, to a tenth below 10 dB",
+      change_words.level_words("Mic 1", 0.48, name_first=False, channel=True),
+      "-7.2 decibels, Mic 1")
+check("unity is still unity", change_words.level_words("Mic 1", 0.7, name_first=False,
+                                                        channel=True), "unity, Mic 1")
+check("0 is fully down",
+      change_words.level_words("Mic 1", 0.0, name_first=False, channel=True), "fully down, Mic 1")
+check("a sweep's short form keeps the unit in decibels",
+      change_words.level_words("Mic 1", 0.5, name_first=False, say_percent=False, channel=True),
+      "-6 decibels, Mic 1")
+desk_labels.value_speech = "units_percent"
+check("both, when asked for",
+      change_words.level_words("Mic 1", 0.5, name_first=False, channel=True),
+      "-6 decibels or 50 percent, Mic 1")
+desk_labels.value_speech = "percent"
 check("and drops the desk during a run",
       change_words.level_words("Mic 1", 0.30, name_first=False, say_percent=False), "30, Mic 1")
 check("a SELECTION leads with the name, because that is the question the press asks",

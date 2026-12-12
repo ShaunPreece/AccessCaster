@@ -548,7 +548,8 @@ def _moved_phrase(kind: str, source: int, level: float, short: bool = False) -> 
     name = ("Monitor" if kind == "monitor"
             else f"Headphone {source + 1}" if kind == "headphone"
             else change_words.source_name(source))
-    return change_words.level_words(name, level, name_first=False, say_percent=not short)
+    return change_words.level_words(name, level, name_first=False, say_percent=not short,
+                                    channel=kind not in ("monitor", "headphone"))
 
 
 def _fader_label(fader_idx: int) -> str:
@@ -577,7 +578,7 @@ def _ring_phrase(entry: tuple) -> str:
     lvl = encoder_ring.level(entry)
     if lvl is None:
         return name
-    return change_words.level_words(name, lvl, name_first=True)
+    return change_words.level_words(name, lvl, name_first=True, channel=kind == "fader")
 
 
 def _note_level(st: dict, kind: str, source: int, level: float) -> None:

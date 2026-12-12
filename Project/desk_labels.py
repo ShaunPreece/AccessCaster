@@ -148,6 +148,42 @@ def value_words(real: str, position: float) -> str:
             "percent_units": f"{percent} or {real}"}.get(value_speech, real)
 
 
+# A CHANNEL LEVEL'S GAIN: the 0 to 1 level of a fader, a virtual fader or a channel's level in an
+# output mix, against decibels (RODECASTER_PROTOCOL 6.1). The curve is piecewise linear between
+# these points, flat at 0 dB across the unity band, and 0 is off.
+CHANNEL_LEVEL_DB = (
+    (0.01, -59.0), (0.05, -54.0), (0.10, -48.0), (0.15, -36.0), (0.20, -24.0), (0.25, -21.0),
+    (0.30, -18.0), (0.35, -15.0), (0.40, -12.0), (0.45, -9.0), (0.50, -6.0), (0.55, -4.5),
+    (0.60, -3.0), (0.61, -2.5), (0.62, -2.0), (0.63, -1.5), (0.64, -1.0), (0.65, -0.5),
+    (0.66, 0.0), (0.74, 0.0), (0.75, 0.25), (0.76, 0.5), (0.77, 0.75), (0.78, 1.0),
+    (0.79, 1.25), (0.80, 1.5), (0.85, 2.25), (0.90, 3.0), (0.95, 4.5), (1.00, 6.0),
+)
+
+
+def channel_level_db(level: float) -> float | None:
+    """A channel level's gain in dB, or None for 0, which is off."""
+    x = max(0.0, min(1.0, round(float(level), 2)))
+    if x <= 0:
+        return None
+    if x <= CHANNEL_LEVEL_DB[0][0]:
+        return CHANNEL_LEVEL_DB[0][1]
+    for (x0, y0), (x1, y1) in zip(CHANNEL_LEVEL_DB, CHANNEL_LEVEL_DB[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return CHANNEL_LEVEL_DB[-1][1]
+
+
+def channel_level_words(level: float) -> str:
+    """A channel level in words, by the speech setting: "unity" across the unity band whatever the
+    setting, "fully down" at 0, otherwise its decibels and/or its percent."""
+    if wording.percent(level) in wording.UNITY_PERCENT:
+        return "unity"
+    db = channel_level_db(level)
+    if db is None:
+        return value_words("fully down", 0.0)
+    return value_words(unit_words(round(db, 1 if abs(db) < 10 else 0), "dB"), level)
+
+
 def range_words(real: str, value: float, lo: float, hi: float) -> str:
     """`value_words` for a value on a control running from `lo` to `hi`."""
     return value_words(real, (value - lo) / (hi - lo) if hi > lo else 0.0)

@@ -36,7 +36,7 @@ def pad(grid, **values):
               "type_label": "Empty", "replay": None, "loop": None, "play_mode": None,
               "colour": None, "gain": None, "file": None, "mixer_mode": None,
               "mixer_trigger": None, "back_channel": None, "trigger": None, "envelope": None,
-              "fade": None, "censor": None}
+              "fade": None, "censor": None, "fx_input": None, "fx_trigger": None}
     record.update(values)
     return record
 
@@ -50,6 +50,8 @@ def model_with(pads, **values):
              "mixer_triggers": [{"value": v, "label": label}
                                 for v, label in sorted(soundpad.MIXER_TRIGGER_LABEL.items())],
              "back_channel_sources": soundpad.back_channel_sources(),
+             "fx_inputs": soundpad.fx_inputs(),
+             "ducking_depth": -9, "ducking_depths": soundpad.ducking_depths(),
              "trigger_edit": soundpad.trigger_choices(),
              "extra_edit": soundpad.pad_extra_choices(),
              "recipes": ["Robot", "Deep"],
@@ -179,6 +181,42 @@ with as_device(devices.PRO2):
     members = [c.box.GetLabel() for c in dialog._controls if isinstance(c, pad_dialogs.Switch)]
     check("a Back Channel pad lists this desk's members", members,
           [s["label"] for s in sources])
+    dialog.Destroy()
+
+    duck = pad(7, present=True, type=3, type_label="Mixer", name="Ducking", colour=1,
+               mixer_mode=soundpad.MIXER_MODE["ducking"], mixer_trigger=1)
+    dialog = pad_dialogs.SettingsDialog(frame.window, duck, model)
+    depth = controls_named(dialog, "Ducking depth")
+    check("a Ducking pad shows the desk's depth",
+          depth.GetString(depth.GetSelection()), "9 decibels (factory setting)")
+    check("every offered depth is listed", depth.GetCount(), len(soundpad.ducking_depths()))
+    dialog.Destroy()
+    odd = model_with([], ducking_depth=-10)
+    dialog = pad_dialogs.SettingsDialog(frame.window, duck, odd)
+    depth = controls_named(dialog, "Ducking depth")
+    check("a depth off the list is listed as it is",
+          depth.GetString(depth.GetSelection()), "Currently 10 decibels")
+    dialog.Destroy()
+    dialog = pad_dialogs.SettingsDialog(frame.window, fade, model)
+    check_true("a Fade pad has no ducking depth", controls_named(dialog, "Ducking depth") is None)
+    dialog.Destroy()
+
+    # ---- Settings: a voice-effect pad ----------------------------------------------------------
+    voice = pad(6, present=True, type=2, type_label="Voice FX", name="Robot", colour=8,
+                fx_input=1, fx_trigger=0)
+    dialog = pad_dialogs.SettingsDialog(frame.window, voice, model)
+    check("the mic is the pad's", controls_named(dialog, "Mic the effect is on").GetSelection(), 1)
+    check("the mics are this desk's", controls_named(dialog, "Mic the effect is on").GetCount(),
+          len(soundpad.fx_inputs()))
+    check("the trigger mode is the pad's",
+          controls_named(dialog, "How the pad triggers").GetSelection(), 0)
+    check_true("a voice-effect pad has no volume", controls_named(dialog, "Volume") is None)
+    sent = []
+    with patched((pad_actions, {"action_set_fx_input": lambda *a: sent.append(a) or {"ok": True},
+                                "action_set_fx_trigger": lambda *a: sent.append(a) or {"ok": True}})):
+        dialog._write(pad_actions.action_set_fx_input)(2)
+        dialog._write(pad_actions.action_set_fx_trigger)(1)
+    check("the mic and trigger writes name the pad", sent, [(6, 2), (6, 1)])
     dialog.Destroy()
 
     # ---- Settings: a MIDI trigger pad ----------------------------------------------------------

@@ -1127,7 +1127,7 @@ def _percent_words(level) -> str:
 
 def _fader_level_words(raw) -> str:
     """A faderLevel, 0 to FADER_LEVEL_MAX on the wire, as the Levels page says it."""
-    return _percent_words(raw / rcp_transfer.FADER_LEVEL_MAX)
+    return desk_labels.channel_level_words(raw / rcp_transfer.FADER_LEVEL_MAX)
 
 
 def _db_words(db) -> str:

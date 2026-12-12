@@ -114,7 +114,8 @@ ROOT_PROPS = (
        prop_bool("systemDateTimeOnHome", True), prop_int("systemDateTimezone", 44),
        prop_bool("disableAllHeadphoneOutputs", False),
        prop_bool("disableAllLineoutOutputs", False),
-       prop_bool("disableAllPhysicalButtons", False)]
+       prop_bool("disableAllPhysicalButtons", False),
+       prop_float("duckerDepth", -12.0)]
     # Secrets and an undecoded property, for the full-dump snapshot below.
     + [prop_str("wifiSSID", "SomeNetwork"), prop_str("wifiPSK", "hunter2"),
        prop_str("sipAccountPassword", "s3cret"), prop_str("btPairCode", "482913"),
@@ -352,7 +353,8 @@ MEGAPHONE = {"reverb": {"reverbLowCut": 0.30000001192092896, "reverbHighCut": 0.
              "distortion": {"distortionIntensity": 0.699999988079071}}
 SAVED_FX = {"grid": 10, "type": 2, "name": "Megaphone", "fx_recipe": "Megaphone",
             "fx_stack": MEGAPHONE}
-FX_PAD = {"padIdx": 9, "padType": 2, "padActive": False, "padEffectTriggerMode": 1}
+FX_PAD = {"padIdx": 9, "padType": 2, "padActive": False, "padEffectInput": 0,
+          "padEffectTriggerMode": 1}
 FX_OBJ = soundpad.pr.expected_effect_object(9, MEGAPHONE)
 f = soundpad._fx_effect_matches
 check("the object holds all twenty properties", len(FX_OBJ), 20)
@@ -381,6 +383,13 @@ check("a pad left engaged means rebuild",
       f(SAVED_FX, dict(FX_PAD, padActive=True), [FX_OBJ], True), False)
 check("a pad on another trigger mode means rebuild",
       f(SAVED_FX, dict(FX_PAD, padEffectTriggerMode=0), [FX_OBJ], True), False)
+check("a pad on another mic means rebuild",
+      f(SAVED_FX, dict(FX_PAD, padEffectInput=2), [FX_OBJ], True), False)
+check_true("a saved momentary pad on Mic 3 matches the same pad",
+           f(dict(SAVED_FX, fx_input=2, fx_trigger=0),
+             dict(FX_PAD, padEffectInput=2, padEffectTriggerMode=0), [FX_OBJ], True))
+check("a saved mic the pad is not on means rebuild",
+      f(dict(SAVED_FX, fx_input=2), FX_PAD, [FX_OBJ], True), False)
 check("a pad of another type means rebuild",
       f(SAVED_FX, dict(FX_PAD, padType=1), [FX_OBJ], True), False)
 check("an unrecognised effect (no recipe) means rebuild",
@@ -1073,7 +1082,7 @@ many = checked(off, profiles.SCOPE_SETUP)
 check("a fader is named by what it holds, a pair and an empty one included", many["differ"][:2],
       ["fader 3 reads Mic 3 + 4, the profile says Mic 3",
        "fader 7 reads no channel, the profile says Mic 4"])
-check_in("a level by its number", "fader 7 level reads 76 percent, the profile says 79 percent",
+check_in("a level by its number", "fader 7 level reads 0.5 decibels, the profile says 1.2 decibels",
          "; ".join(many["differ"]))
 check_in("a switch as on or off", "Mic 2 phantom power reads on, the profile says off",
          "; ".join(many["differ"]))

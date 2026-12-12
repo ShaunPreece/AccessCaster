@@ -64,6 +64,8 @@ class SettingsDialog(SpeakingDialog):
         kind = pad["type"]
         if kind == soundpad.PAD_TYPE_SOUND:
             self._build_sound(sizer)
+        elif kind == soundpad.PAD_TYPE_VOICE_FX:
+            self._build_fx(sizer)
         elif kind == soundpad.PAD_TYPE_MIXER:
             self._build_mixer(sizer)
         elif kind == soundpad.PAD_TYPE_TRIGGER:
@@ -186,6 +188,21 @@ class SettingsDialog(SpeakingDialog):
             self.Layout()
             self.Fit()
 
+    # ---- voice-effect pads --------------------------------------------------------------------
+
+    def _build_fx(self, sizer):
+        model = self.model
+        self._add(Choice(self, self, sizer, "Mic the effect is on",
+                         [(m["value"], m["label"]) for m in model["fx_inputs"]],
+                         self._write(pad_actions.action_set_fx_input), *self.field("fx_input"),
+                         description="A voice effect pad works on one mic. For the same effect "
+                                     "on two mics, use a pad for each.",
+                         guard=self._guard))
+        self._add(Choice(self, self, sizer, "How the pad triggers",
+                         [(t["value"], t["label"]) for t in model["mixer_triggers"]],
+                         self._write(pad_actions.action_set_fx_trigger), *self.field("fx_trigger"),
+                         guard=self._guard))
+
     # ---- mixer pads ---------------------------------------------------------------------------
 
     def _build_mixer(self, sizer):
@@ -194,6 +211,8 @@ class SettingsDialog(SpeakingDialog):
                          [(t["value"], t["label"]) for t in model["mixer_triggers"]],
                          self._write(pad_actions.action_set_mixer_trigger), *self.field("mixer_trigger"),
                          guard=self._guard))
+        if pad["mixer_mode"] == soundpad.MIXER_MODE["ducking"]:
+            self._build_ducking(sizer)
         if pad["fade"] is not None:
             box_sizer, box = group(self, sizer, "Fade times")
             for f in model["extra_edit"]["fade"]:
@@ -222,6 +241,27 @@ class SettingsDialog(SpeakingDialog):
                                  *self.field("back_channel", source["prop"]), guard=self._guard,
                                  description="While the pad is on, Mic 1 and everyone ticked talk "
                                              "privately. With nobody ticked the pad does nothing."))
+
+    def _build_ducking(self, sizer):
+        """The desk-wide ducking depth, held on the model rather than the pad. A depth the desk
+        holds that is not on the list is listed as it is, never shown as the nearest choice."""
+        model = self.model
+        items = [(d["value"], d["label"]) for d in model["ducking_depths"]]
+        now = model["ducking_depth"]
+        if now is not None and now not in [v for v, _label in items]:
+            items.append((now, f"Currently {-now} decibels"))
+
+        def send(value):
+            self.wrote = True
+            return pad_actions.action_set_ducking_depth(value)
+
+        def remember(value):
+            model["ducking_depth"] = value
+        self._add(Choice(self, self, sizer, "Ducking depth", items, send,
+                         lambda: model["ducking_depth"], remember,
+                         description="How far the other channels drop while Mic 1 has sound on "
+                                     "it. One setting for the whole desk.",
+                         guard=self._guard))
 
     # ---- MIDI trigger pads --------------------------------------------------------------------
 

@@ -14,7 +14,7 @@ import paths
 from desk_labels import CUSTOM, MIX_MINUS
 from native import a11y
 from native.calls import call
-from native.controls import AppliedChoice, Slider, Switch, percent_words, set_choices
+from native.controls import AppliedChoice, Slider, Switch, channel_level_words, set_choices
 from native.dialogs import DeletePresetDialog, FormDialog, NameDialog, confirm
 from native.pages import dip, gap, group, labelled, page_body, select
 
@@ -400,7 +400,7 @@ class _SourceEditor:
             current=lambda: page.cell(self._index).get("linked"), remember=lambda _on: None,
             guard=page.refused, accepted=self._reread)
         self.level = Slider(page, parent, sizer, "Level", 0, 100, self._send, self._percent,
-                            lambda _value: None, words=percent_words)
+                            lambda _value: None, words=channel_level_words)
         # Bound after the Slider's own handler, so it runs first: a write still waiting when
         # another source is chosen goes to the source it was moved for.
         self.level.slider.Bind(wx.EVT_SLIDER, self._on_slider)
