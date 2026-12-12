@@ -47,7 +47,9 @@ FOUR TRAPS:
    uid (the file at uid 0 moves to uid 1) while every snapshot index stays put, and the new export
    takes the next index up: a monotonically increasing export counter, which is what this module
    keys on. It is resolved to a uid against a fresh read at the moment of the write, because the
-   PROTOCOL only accepts a uid.
+   PROTOCOL only accepts a uid. The counter belongs to the DRIVE: a new or erased one starts again
+   at 0, so a handle kept beyond the drive it was read from needs the export's stamp as well
+   (`find_copy`).
 
 3. **AN IMPORT DOES *NOT* REFUSE A SHOW WHOSE UUID MATCHES THE LOADED ONE.** A uuid changes only on
    a factory reset, so EVERY backup shares the loaded uuid, and refusing on that basis would make
@@ -163,13 +165,17 @@ def _describe_show(raw: dict) -> dict:
     it was read, and is resolved again at the point of the write."""
     uid = raw.get("showUID")
     snapshot = raw.get("showSnapshotIndex")
+    stamp = raw.get("showLastModification")
     name = str(raw.get("showName") or "").strip()
     return {
         "uid": int(uid) if isinstance(uid, int) else None,
         "snapshot": int(snapshot) if isinstance(snapshot, int) else None,
         "name": name or "Unnamed show",
         "uuid": str(raw.get("showUUID") or ""),
-        "modified": _describe_modified(raw.get("showLastModification")),
+        # The export's wall-clock time in milliseconds, kept raw: with the snapshot index it names
+        # one file across drives (`find_copy`).
+        "stamp": stamp if isinstance(stamp, int) else None,
+        "modified": _describe_modified(stamp),
     }
 
 
@@ -179,6 +185,19 @@ def find_by_snapshot(show_list: list, snapshot: int):
         if show.get("snapshot") == snapshot:
             return show
     return None
+
+
+def find_copy(show_list: list, record):
+    """The show a backup's pairing `record` ({"snapshot", "stamp", ...}) names, or None.
+
+    A SNAPSHOT INDEX IS UNIQUE ONLY ON ONE DRIVE: a new or erased drive numbers its exports from 0
+    again, and the uuid is shared by every export of the loaded show, so neither alone tells an old
+    backup's copy from a new export at the same index. The export's stamp does, so both must match,
+    and a record without a stamp matches nothing."""
+    if not record or record.get("stamp") is None:
+        return None
+    show = find_by_snapshot(show_list, record.get("snapshot"))
+    return show if show is not None and show.get("stamp") == record["stamp"] else None
 
 
 def _describe_modified(value) -> str:

@@ -2648,6 +2648,11 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   both an export and a delete while uids renumber around it. Key on that, resolve to a uid at the
   moment of the write. Corollary for the UI: backups of one state differ ONLY by that index, so an
   option list showing names alone reads as several identical lines.
+  **But the counter is the DRIVE's** (measured 12th December 2026: a new drive's first export was
+  index 0 again). A profile's record of its show is kept across drives, so it pairs only when the
+  index AND the export's `showLastModification` stamp both match (`shows.find_copy`, pinned by
+  `test_backups`); on the index alone an old backup claims a new export, and deleting it deletes
+  that export.
 - **SHOWS come back NEWEST FIRST, unlike the recordings list.** `recorder.read_recordings` reverses
   the stream because RECORDINGS are oldest first; copying that into `shows.read_shows` put the
   oldest at the top labelled "the newest". Sort on the snapshot index, never on stream order.

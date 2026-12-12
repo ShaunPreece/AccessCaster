@@ -79,7 +79,8 @@ def backup_unit(job, safe: str) -> dict:
         got = show_actions.export_and_wait(job.step, "Backing the desk up to its own drive...")
         if got.get("ok"):
             s = got["show"]
-            show = {"snapshot": s.get("snapshot"), "uuid": s.get("uuid"), "name": s.get("name")}
+            show = {"snapshot": s.get("snapshot"), "stamp": s.get("stamp"), "uuid": s.get("uuid"),
+                    "name": s.get("name")}
         else:
             # The profile is still worth having, so carry on rather than losing the lot. Say so
             # plainly: a backup that quietly did half of what was asked is worse than a slow one.
@@ -170,13 +171,14 @@ def backup_restore_plan(name: str) -> dict:
     if not loaded.get("ok"):
         return loaded
     prof = loaded["prof"]
-    paired = prof.get(profiles.SHOW_KEY) or None
+    paired = False
     # THE PROFILE IS READ EVEN WHEN THE SHOW WILL BE USED. The two halves were saved in the same
     # instant, so the profile is the only readable description of what the show is about to do.
     try:
         with desk_access.hid_lock:
             blob = rcp_read.read_model()
         warnings = _restore_silence_warnings(prof, blob)
+        paired = shows.find_copy(shows.read_shows(blob), prof.get(profiles.SHOW_KEY)) is not None
     except Exception as exc:
         diagnostics.event("restore.plan_read_failed", str(exc))
         warnings = ["The desk could not be read, so there was no check for channels this backup "
@@ -185,7 +187,7 @@ def backup_restore_plan(name: str) -> dict:
         "ok": True,
         "name": loaded["safe"],
         "via": "profile",             # always; see action_restore_backup
-        "paired": bool(paired),
+        "paired": paired,
         "seconds_per_pad": profile_actions.PAD_RESTORE_SECONDS,
         "pads": len(prof.get("pads") or []),
         "warnings": warnings,
@@ -208,7 +210,7 @@ def read_backups() -> dict:
 
     ONE DEVICE READ, NOT ONE PER BACKUP. `backup_restore_plan` answers "is the paired show still
     there" for a single name and reads the model to do it; asking it per profile would cost a dump
-    each. The shows are read once and matched by snapshot."""
+    each. The shows are read once and matched by `shows.find_copy`."""
     names = profiles._list_profile_names()
     dev = devices.get_active_device()
     on_drive, storage, note = [], False, ""
@@ -220,17 +222,14 @@ def read_backups() -> dict:
             storage = bool(recorder.destination(recorder.read_volumes(blob)))
         except Exception as exc:
             note = f"The desk's own backups could not be read: {exc}"
-    by_snapshot = {s.get("snapshot"): s for s in on_drive}
-
     out, claimed = [], set()
     for safe in names:
         loaded = profiles.load(safe)
         if not loaded.get("ok"):
             continue
         prof = loaded["prof"]
-        paired = prof.get(profiles.SHOW_KEY) or None
-        snap = paired.get("snapshot") if paired else None
-        show = by_snapshot.get(snap) if snap is not None else None
+        show = shows.find_copy(on_drive, prof.get(profiles.SHOW_KEY))
+        snap = show["snapshot"] if show else None
         if show is not None:
             claimed.add(snap)
         out.append({
@@ -241,7 +240,7 @@ def read_backups() -> dict:
             "saved_at": prof.get("saved_at"),
             "baseline": bool(prof.get("baseline")),
             "renameable": True,
-            "snapshot": snap if show else None,
+            "snapshot": snap,
         })
     for s in on_drive:
         if s.get("snapshot") in claimed:
@@ -287,12 +286,12 @@ def action_delete_backup(name: str, force: bool = False) -> dict:
     # destroy half of the one record of how the desk arrived, while reporting that nothing happened.
     if not force and profiles.is_baseline(loaded["prof"]):
         return profiles.delete(name, force=False)
-    paired = (loaded["prof"].get(profiles.SHOW_KEY) or {}).get("snapshot")
-    if paired is not None and "shows" in devices.get_active_device().caps:
+    record = loaded["prof"].get(profiles.SHOW_KEY) or {}
+    if record.get("stamp") is not None and "shows" in devices.get_active_device().caps:
         try:
             with desk_access.hid_lock:
                 blob = rcp_read.read_model()
-            still_there = shows.find_by_snapshot(shows.read_shows(blob), paired)
+            still_there = shows.find_copy(shows.read_shows(blob), record)
         except Exception as exc:
             # Not knowing whether the show is on the drive is not knowing it is gone: deleting the
             # profile now would leave the show with nothing to name it by.
@@ -301,7 +300,7 @@ def action_delete_backup(name: str, force: bool = False) -> dict:
         if still_there is not None:
             # BOTH HALVES IN ONE JOB, so the page shows one progress dialog and one result. `via`
             # tells it which job state to watch, exactly as the restore does.
-            res = _delete_show_then_profile(paired, name)
+            res = _delete_show_then_profile(still_there["snapshot"], name)
             res["via"] = "show"
             return res
     res = profile_actions.delete_profile(name, force=True)
