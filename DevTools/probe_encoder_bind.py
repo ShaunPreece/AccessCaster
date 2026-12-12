@@ -1,8 +1,9 @@
 """Does a pad bank change leave the encoder bound to nothing, and what binds it again?
 
-Each step injects one encoder turn (`encoderSignal`, +1) and looks for ANY level that moved: the
-monitor, a virtual fader, a headphone pot or a channel gain. Something moved means the encoder is
-bound; the same turn back (-1) undoes it. Nothing moved means a dead turn.
+Each step injects one encoder turn (`encoderSignal`, +1, then -1 if that moved nothing) and looks
+for ANY level that moved: the monitor, a virtual fader, a headphone pot or a channel gain. Something
+moved means the encoder is bound; the opposite turn undoes it. Nothing moved either way means a dead
+encoder.
 
     1. a turn as found
     2. after a bank change and back (what a pad restore does)
@@ -74,12 +75,16 @@ def turn(step: int) -> None:
 
 
 def bound(label: str) -> bool:
+    """One turn each way until a level moves, and that turn undone. Both ways, because a level at
+    the top of its range takes a +1 turn and moves nothing, which is a bound encoder, not a dead one."""
     before, state, _blob = read()
-    turn(+1)
-    after, _state, _blob = read()
-    change = moved(before, after)
-    if change:
-        turn(-1)
+    change = {}
+    for step in (+1, -1):
+        turn(step)
+        change = moved(before, read()[0])
+        if change:
+            turn(-step)
+            break
     print(f"{label}: {'BOUND' if change else 'DEAD'}  state={state}  moved={change}")
     return bool(change)
 
