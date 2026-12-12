@@ -44,12 +44,12 @@ where you can:
   verifies it is signed by RODE and runs their installer, with the normal Windows permission prompt.
   It reaches RODE's website only when you press that button, never at startup or on a timer.
   A second button simply opens RODE's software page if you would rather do it yourself.
-- **Updates**: once a day AccessCaster checks `updates.slightperception.com` for a newer version
-  of itself and, if there is one, says so in a Windows notification. Nothing is installed until
-  you choose to, after hearing what changed. The file it reads is signed, and the download is
-  checked against it, so a version that did not come from us is refused. How often it checks,
-  including only when you ask, is a setting. These two, the driver and the update check, are the
-  only things AccessCaster does that reach the internet.
+- **Updates**: each time it starts, AccessCaster checks `updates.slightperception.com` for a newer
+  version of itself and, if there is one, asks you in its window. Nothing is installed until you
+  choose to, after hearing what changed. The file it reads is signed, and the download is checked
+  against it, so a version that did not come from us is refused. Checking at start-up can be
+  turned off, leaving F12 to check when you ask. These two, the driver and the update check, are
+  the only things AccessCaster does that reach the internet.
 - **SMART pads**: create, clear and reassign sound pads, voice-FX pads, mixer pads and MIDI
   pads, with dynamic banks, and play any pad from the keyboard.
 - **Recording**: start, pause and stop the recorder, choose multitrack or mixed, see what
@@ -134,7 +134,8 @@ If something does not work with your screen reader, please open an issue.
   - **Open AccessCaster** to re-open the window,
   - **Announcer** to turn the spoken button-press announcer on or off,
   - **Diagnostic log** to open a log of what the app has sent to the unit,
-  - **Check for updates**, which becomes Install update once a newer version is found,
+  - **Check for updates**, which opens the window and checks there, and becomes Install update
+    once a newer version is found,
   - **Quit** to fully close the app.
 
 ## Build from source

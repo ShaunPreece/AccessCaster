@@ -25,6 +25,13 @@ def percent(level) -> int:
     return max(0, min(100, int(round(float(level) * 100))))
 
 
+# A CHANNEL level (a fader, a virtual fader, a channel's level in an output mix) passes its signal
+# unchanged anywhere from 66 to 74 percent: the desk's curve is flat at 0 dB across that band, so
+# every value in it is said as unity (desk_labels.channel_level_words). Monitor and headphone levels
+# are other scales and never say unity.
+UNITY_PERCENT = range(66, 75)
+
+
 def plural(n: int, word: str, many: str | None = None) -> str:
     """`word` or its plural for a count of `n`, without the number: plural(2, "pad") is "pads".
 

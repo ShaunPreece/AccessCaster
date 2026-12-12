@@ -4,9 +4,10 @@ THE RULES THIS PINS:
   * an as-found backup belongs to the desk whose USB serial it carries; one saved without a serial
     belongs to any desk of its model, so a desk of another model is still offered its own;
   * a desk whose as-found question is open, or that is not identified, is never checked;
-  * a due check is stamped per desk, and a check skipped for a busy desk is not;
-  * a version is notified once per desk, and a new version is notified again;
-  * "only when I ask" stops the automatic check;
+  * each desk is checked once while the app runs, and a check skipped for a busy desk is not
+    counted, so the next look tries again;
+  * a version found is asked in the window once per desk, and a new version is asked again;
+  * the start-up check switched off stops the automatic check;
   * the check itself writes nothing while a job runs, while the desk is recording, or once the
     desk read is not the desk that was cleared.
 
@@ -32,7 +33,6 @@ import profiles
 import rcp_read
 import settings_file
 from _testkit import check, check_true, patched
-from selfupdate import interval
 
 PRO2, DUO = 0x0037, 0x0040
 
@@ -77,8 +77,8 @@ with patched(store, (profiles, {"find_baseline": lambda hw, pid: found.get(hw, {
 
 print("\nTHE AUTOMATIC CHECK")
 desk = types.SimpleNamespace(product_id=PRO2, name="RODECaster Pro II")
-state = {"settled": False, "days": interval.DEFAULT, "now": 1_000_000.0, "reply": {}}
-asked, told = [], []
+state = {"settled": False, "at_start": True, "serial": "A", "reply": {}}
+asked, rung = [], []
 
 
 def fake_check(serial):
@@ -90,50 +90,58 @@ def offered(version):
     return {"ok": True, "message": "", "firmware_update": {"available": True, "version": version}}
 
 
+def new_run():
+    """The app starting again: no desk checked yet."""
+    firmware_auto._checked.clear()
+    asked.clear()
+
+
 with patched(store,
-             (desk_live, {"serial": lambda: "A"}),
+             (desk_live, {"serial": lambda: state["serial"]}),
              (devices, {"get_active_device": lambda: desk}),
              (baseline, {"settled": lambda hw, pid: state["settled"]}),
-             (app_updates, {"check_days": lambda: state["days"]}),
+             (app_updates, {"checks_at_start": lambda: state["at_start"]}),
              (firmware, {"check_unasked": fake_check}),
-             (firmware_auto, {"notify": told.append}),
-             (firmware_auto.time, {"time": lambda: state["now"]})):
+             (firmware_auto, {"ask_in_window": lambda: rung.append(1)})):
     check("an open as-found question: nothing is asked", firmware_auto.check_if_due(), None)
     check("and the desk is not touched", asked, [])
 
     state["settled"] = True
     state["reply"] = {"ok": False, "skipped": "the desk is recording"}
     firmware_auto.check_if_due()
-    check("a busy desk is asked", asked, ["A"])
-    check("and the skip is not stamped, so the next look tries again",
-          SETTINGS.get(firmware_auto._LAST_KEY), None)
+    firmware_auto.check_if_due()
+    check("a busy desk is asked, and asked again at the next look", asked, ["A", "A"])
 
+    asked.clear()
     state["reply"] = offered("1.8.0")
     firmware_auto.check_if_due()
-    check("a settled, due desk is checked and stamped",
-          SETTINGS[firmware_auto._LAST_KEY], {"A": state["now"]})
-    check("the version found is notified", len(told), 1)
-    check_true("naming it and where to install it",
-               "1.8.0" in told[0] and "Device page" in told[0], told[0])
+    check("a settled desk is checked", asked, ["A"])
+    check("the version found rings the window", rung, [1])
+    check("which asks it once", (firmware_auto.take_ask(), firmware_auto.take_ask()),
+          (True, False))
 
-    asked.clear()
-    state["now"] += 3600
-    check("an hour later it is not due", firmware_auto.check_if_due(), None)
-    check("so nothing is asked", asked, [])
-
-    state["now"] += 24 * 3600
     firmware_auto.check_if_due()
-    check("a day later the same version is not notified again", len(told), 1)
+    check("the same desk is not checked again while the app runs", asked, ["A"])
+    state["serial"] = "B"
+    firmware_auto.check_if_due()
+    check("another desk is", asked, ["A", "B"])
+    check("and is asked about for itself", firmware_auto.take_ask(), True)
+    state["serial"] = "A"
 
-    state["now"] += 24 * 3600
+    new_run()
+    firmware_auto.check_if_due()
+    check("the next run checks again", asked, ["A"])
+    check("but the same version is not asked again", firmware_auto.take_ask(), False)
+
+    new_run()
     state["reply"] = offered("1.8.1")
     firmware_auto.check_if_due()
-    check("a new version is", len(told), 2)
+    check("a new version is", firmware_auto.take_ask(), True)
 
-    asked.clear()
-    state["now"] += 30 * 24 * 3600
-    state["days"] = interval.NEVER
-    check("only when I ask: no automatic check", firmware_auto.check_if_due(), None)
+    new_run()
+    state["at_start"] = False
+    check("the start-up check switched off: no automatic check", firmware_auto.check_if_due(),
+          None)
     check("nothing asked", asked, [])
 
 print("\nWHAT THE CHECK ITSELF REFUSES")

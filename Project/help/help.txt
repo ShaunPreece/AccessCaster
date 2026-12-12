@@ -13,7 +13,7 @@ What you can do from the app:
 - Mute, solo and set the level of every channel, including muting a RODE wireless mic at the transmitter.
 - Set each channel's gain, phantom power and input settings, or let the app set a mic's gain while you talk.
 - All of the desk's processing on every channel, with presets, plus voice effects and the master output's processing.
-- Fader assignment, output routing and monitor mixes, with presets you can save and recall.
+- Fader assignment, output routing and custom sub-mixes, with presets you can save and recall.
 - What the desk and this computer send each other over USB, including four separate channels from this computer.
 - The recorder: start, pause, stop and markers, what gets recorded and in what format, and deleting, ejecting or erasing.
 - SMART pads: sounds, voice effects, mixer and MIDI pads, with trimming, fades and your own custom voice effects.
@@ -167,6 +167,9 @@ Speaks the level for half a minute, then the loudest it got. It is as useful on 
 * Mic type
 Tells the desk which mic is plugged in, so it can set its preamp up to suit. Applying one also loads that mic's own default gain, so expect the gain to move.
 
+* Your name for this channel
+Names the channel everywhere in AccessCaster, such as Windows for USB 1. RØDE's name stays beside it, because the desk's screen and RØDE's app only show RØDE's. Announcements say both, unless you turn on Announce only my own names for channels in App settings, Announcements.
+
 * Presets
 Mic channels only. Apply a ready-made voicing or save your own. The list shows which preset the channel is on, or says it has been changed since.
 
@@ -184,26 +187,30 @@ Where every sound goes, and how loud. Four pages: Output mixes, Fader assignment
 * Output mixes
 Every output (your headphones, USB to a computer, Chat to callers, the Bluetooth send to a phone) has its own mix, so changing what a caller hears does not change what you hear. Main Mix is everything. Mix Minus is everything except the output's own source. Custom lets you choose each source by hand.
 
+* Custom sub-mixes
+On a Custom output, choose a source from the Source list. Each item says how that source is set in this output. Then:
+
+- Mute leaves it out of this output entirely. Unmuting brings it back linked to its fader.
+- Link to its fader, the default, makes it follow its fader, so moving the fader changes it here too. Its level slider sets how far above or below the fader it sits: set 90 with the fader at 100, and it stays 10 below as the fader moves.
+- With Link unchecked, the source has its own level in this output, which stays put when the fader moves. It also ignores its channel's mute button in this output, so a muted mic is still heard here.
+
 * Why Mix Minus matters
-A caller's voice comes into the desk on their own channel. Send them the full mix and they hear themselves a moment late, which is hard to talk over, so Mix Minus leaves them out of what they hear. To build one yourself, use Custom and untick the source marked "back into itself", which is useful with a second computer on USB 2.
+A caller's voice comes into the desk on their own channel. Send them the full mix and they hear themselves a moment late, which is hard to talk over, so Mix Minus leaves them out of what they hear. To build one yourself, use Custom and mute the source marked "back into itself", which is useful with a second computer on USB 2.
 
 * Mix presets
-Save the output mixes under a name and put them back in one press. Each preset's name ends with what it touches: "(every output)" rewrites every mix, while "(Chat only)" changes just that one and is safe mid-show. Three are built in: Everything normal; Chat = my mic only, which keeps your screen reader out of a co-host's ears; and Chat back to normal.
+Save the output mixes under a name and put them back in one press. Each preset's name ends with what it touches: "(every output)" rewrites every mix, while "(Chat output only)" changes just that one and is safe mid-show. Three are built in: Everything normal; Chat = my mic only, which keeps your screen reader out of a co-host's ears; and Chat back to normal.
 
 * Reset all output mixes
 Puts every output back to normal. If muting a channel no longer silences it in your headphones, a headphone output has been left on Custom, and this is the fix. It wipes your custom mixes, so save a preset first.
 
 * Fader assignment
-Choose the channel on each fader, physical or virtual, mic faders included. Picking a channel that is already on another fader swaps the two, and each channel's processing moves with it. Stereo linked inputs joins a pair of mics into one stereo channel on one fader, panned hard left and right. The pair then has its own page under Channels and Processing in place of the two mics, starting with the first mic's processing and mic settings. Unlinking puts the second mic back, and each mic keeps its own settings.
+Choose the channel on each fader, physical or virtual, mic faders included. Picking a channel that is already on another fader swaps the two, and each channel's processing moves with it. Stereo linked inputs joins a pair of mics into one stereo channel on one fader, panned hard left and right. The pair then has its own page under Channels and Processing in place of the two mics, starting with the first mic's processing and mic settings. A linked pair moves between faders like any other channel, and its two mics are not offered on their own while it is linked. Unlinking puts the second mic back, and each mic keeps its own settings.
 
 * Levels
 The levels with no physical fader: the virtual faders, with their mute and solo, and the monitor speakers. On the desk itself, the virtual faders are turned with the encoder, the dial on the desk. If the encoder stops changing them, a channel button has taken it over; press that button again to give it back.
 
 * Output mutes and auto-mute
 These silence an output, not a channel, so your mixes, the recording and your streams carry on. The Bluetooth output is what a phone hears from you; the Bluetooth channel, on Channels, is what you hear from the phone. Auto-mute silences the speakers, or the Bluetooth send, while a mic is live, so the mic does not pick them up and howl. Leave both on if you use speakers or take calls.
-
-* Monitor mix levels
-How loud each source is in one output, without changing the others or the recording. For example, turn your own mic down in your headphones only.
 
 * Headphones
 The amp type for each headphone output. A change of type changes how loud that output is, so turn your headphones down before you apply one. On a Pro 2, only headphones 1 and 2 can be set.
@@ -236,7 +243,10 @@ Toggle: press to play, press again to stop. Hold: plays only while you hold the 
 Four points as a percentage of the sound: where it starts, where the fade in ends, where the fade out begins, and where it stops. They are percentages because the desk does not report how long a sound is. Put a fade point on the start or the stop for no fade at that end.
 
 * Mixer actions
-Censor beeps over everything. Trash Talk cuts your audio to callers while you still hear them. Fade In and Fade Out ramp the whole mix. Back Channel is off-air talkback with the people you choose. Ducking lowers everyone but the host. A latching pad stays on until you press it again; a momentary one only while you hold it.
+Censor beeps over everything. Trash Talk cuts your audio to callers while you still hear them. Fade In and Fade Out ramp the whole mix. Back Channel is off-air talkback with the people you choose. Ducking lowers every other channel, co-hosts' mics included, while the host's mic (Mic 1) has sound on it. Ducking depth, in the pad's settings, sets how far they drop. The desk brings them back up quickly in any gap between words; that timing is RODE's and has no setting. A latching pad stays on until you press it again; a momentary one only while you hold it.
+
+* Voice effect pads
+A voice effect pad works on one mic, chosen in its settings. For the same effect on two mics, use a pad for each. A latching pad stays on until you press it again; a momentary one only while you hold it.
 
 * MIDI trigger pads
 Send a MIDI message to another app or controller. By default a pad sends a Control Change on its own number, counting from 0, on channel 1. Switch on the custom mapping to change it; switching it off puts the default back and forgets what you typed, as the desk itself does.
@@ -315,7 +325,10 @@ Each backup is kept in two places when it can be: the desk's own copy on its car
 Name it and press Back up now. It takes seconds, plus about a second for each pad. Using a name again replaces that backup.
 
 * Restore selected backup
-Puts the desk back from this computer's copy, which takes a minute or two, longer with many pads. It moves the monitor speaker level, so turn your speakers down first. A backup marked "made on the desk" was taken on the touchscreen or in RODE's app, so it has no copy here and is restored the desk's own way instead, which can occasionally lock the desk up: the dialog tells you before you start.
+Puts the desk back from this computer's copy, which takes a minute or two, longer with many pads. It moves the monitor speaker level, so turn your speakers down first. A backup marked "made on the desk" was taken on the touchscreen or in RODE's app, so it has no copy here and is restored the desk's own way instead, which can occasionally lock the desk up: the dialog tells you before you start. When a restore from this computer's copy finishes, the desk is read back and the result says whether everything matches the backup, or names the settings that differ.
+
+* Restore setup only
+For moving between set-ups, such as a line source on one fader for one show and four microphones for another. It puts back which channel is on which fader, linked pairs included, the virtual fader levels, and each channel's input settings, effects and processing, and your own names for the channels. Everything else stays as it is now: the recording and USB settings, the output mixes, the headphone types, the monitor speaker level, the desk's own settings and your SMART pads. The desk's sound devices do not drop out, and it takes about half a minute. Save each set-up as a backup first; a backup made on the desk cannot be used this way.
 
 * Rename and delete
 Renaming only changes the name on this computer, so a backup made on the desk cannot be renamed. Deleting removes both copies and cannot be undone.
@@ -349,7 +362,7 @@ Switch the desk's wifi on, scan for networks and join one. The desk lists ten ne
 Everything about AccessCaster itself rather than the desk: what it says, its keyboard shortcuts, how it starts and closes, and its own updates. None of it is in a backup of the desk. Four pages: Announcements, Keyboard shortcuts, General and Updates.
 
 * Announcements
-Speaks what happens on the desk, so you know without the touchscreen: mutes and solos with the channel's name, bank changes, channel buttons and the encoder, and anything changed on the touchscreen, such as a processing switch, a mix or which channel is on a fader. A change that moves many settings at once, like a preset, is counted rather than read out. Announce fader and monitor levels adds each level as you move it, by name. Play a tone for mute is quicker than speech but does not say which channel. Recording starting, pausing and stopping can be spoken, played as tones (one, two or three beeps) or left silent. Speak slider values as chooses how a slider with a real value is spoken, such as a channel's level, a processing setting, a pad's volume or the output delay, both in the window and when it changes on the desk: real units such as -20 decibels (the default), the percent along the slider's travel, or both, in either order. A slider that is already a percent, such as a fader level, says it once.
+Speaks what happens on the desk, so you know without the touchscreen: mutes and solos with the channel's name, bank changes, channel buttons and the encoder, and anything changed on the touchscreen, such as a processing switch, a mix or which channel is on a fader. A change that moves many settings at once, like a preset, is counted rather than read out. Announce fader and monitor levels adds each level as you move it, by name. A channel level from 66 to 74 percent is said as unity, because the desk passes the sound unchanged anywhere in that band. Play a tone for mute is quicker than speech but does not say which channel. Recording starting, pausing and stopping can be spoken, played as tones (one, two or three beeps) or left silent. Speak slider values as chooses how a slider with a real value is spoken, such as a fader or a channel's level, a processing setting, a pad's volume or the output delay, both in the window and when it changes on the desk: real units such as -20 decibels (the default), the percent along the slider's travel, or both, in either order. A slider that is already a percent, such as the monitor level, says it once.
 
 * Voice, output and volume
 Announcements have their own voice, output and volume, separate from your screen reader. The output matters: left on the RODECaster, announcements can end up in your recording and go quiet when you solo a channel, so your computer's own speakers or headphones are usually better. Refresh voices and outputs reads both lists again after you plug something in.
@@ -370,8 +383,8 @@ Use the SMART pad keys adds a set along the number row: 1 to 8 play the pads of 
 [Mac] Start AccessCaster when you sign in to macOS starts it in the menu bar, so your shortcuts work from the moment you sign in. Keep running in the menu bar when the window is closed is on to begin with; switch it off and closing the window quits the app. Save this app's settings to a file keeps your shortcuts, announcement choices and CallMe contacts in one small file, to restore later or copy to another computer.
 
 * Updates
-[Windows] AccessCaster looks for a newer version of itself once a day, or as often as you set, and never installs one without asking. Press F12, or use the tray menu, to hear what changed, then Install now, Skip this version or Later. Installing closes AccessCaster for a moment and starts it again on the new version. It only contacts updates.slightperception.com, and refuses any version that is not signed as ours. On the same schedule, AccessCaster asks a connected desk whether RODE has newer firmware, and if it has, a Windows notification tells you, once for each version. Choosing the notification opens Device, Hardware and asks whether to install it, as Install firmware there does. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
-[Mac] AccessCaster for the Mac does not look for newer versions of itself yet. Once a day, or as often as you set, it asks a connected desk whether RODE has newer firmware, and if it has, a notification tells you, once for each version. Choosing the notification opens Device, Hardware and asks whether to install it, as Install firmware there does. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
+[Windows] AccessCaster looks for a newer version of itself each time it starts, and never installs one without asking. If it finds one, it asks you in its window: straight away if the window is open, otherwise the next time you open it. You hear what changed, then choose Install now, Skip this version or Later. To look at any other time, press F12, or choose Check for updates from the tray menu. Installing closes AccessCaster for a moment and starts it again on the new version. To stop it looking at start-up, turn off Check for updates when AccessCaster starts; F12 still works. It only contacts updates.slightperception.com, and refuses any version that is not signed as ours. Each time AccessCaster starts, it also asks a connected desk whether RODE has newer firmware. If there is, it asks whether to install it, once for each version, as Install firmware on Device, Hardware does. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
+[Mac] AccessCaster for the Mac does not look for newer versions of itself yet. Each time it starts, it asks a connected desk whether RODE has newer firmware. If there is, it asks whether to install it, once for each version, as Install firmware on Device, Hardware does: straight away if the window is open, otherwise the next time you open it. To stop it asking at start-up, turn off Check for updates when AccessCaster starts. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
 
 # Troubleshooting
 
@@ -434,8 +447,8 @@ AccessCaster notices when RODE's app is open. While it is, AccessCaster reads al
 
 # Support this project
 
-AccessCaster is free, and it always will be. I built it because I needed it: the desk is superb and almost none of it was reachable with a screen reader.
+I built AccessCaster because I needed it: the desk is superb, and almost none of it was reachable with a screen reader. I build it in my own time, and every update takes many hours of building and testing on real hardware.
 
-If it has been useful to you, and you would like to help me keep working on it and on other accessible projects, there is a page for that on my website, Slight Perception. There is no obligation at all, nothing is held back behind it, and nothing in the app changes either way.
+If it has been useful to you and you're able to support that work, there is a page for it on my website, Slight Perception. There is no obligation at all, nothing is held back behind it, and nothing in the app changes either way.
 
 Shaun.

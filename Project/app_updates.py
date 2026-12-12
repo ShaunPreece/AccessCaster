@@ -9,13 +9,19 @@ The index format, the signature check, the version comparison, the download and 
 belong to the `selfupdate` package. This module owns WHEN to ask, WHO is told, and the job the
 window follows. It never imports the window: the window shows what `state()` and `job()` hand it.
 
+WHEN IT CHECKS: once as the app starts (with one retry for a connection not up yet at sign-in),
+and whenever the user asks, by F12, the Updates page or the tray menu. Nothing checks while the app
+runs in the tray.
+
 WHO IS TOLD WHAT:
-  - An automatic check that finds a version raises a WINDOWS NOTIFICATION from the tray icon
-    (`notify`, installed by `tray.py`), never the app's own voice: speech nobody asked for talks
-    over the screen reader. Every other automatic outcome is silent.
-  - A check the user asked for answers where it was asked: the window's own reply, or another
-    notification for the tray's menu item.
-  - The decision and the download are the window's, in its two update dialogs.
+  - The start-up check that finds a version asks in the WINDOW, with the decision dialog: at once
+    if the window is in front, otherwise the next time it comes to the front (`ask_in_window`,
+    installed by `tray.py`). A dialog is never opened over another program: Windows keeps a
+    background app's window behind, and one that did come forward would take a keystroke meant
+    for something else. Every other automatic outcome is silent.
+  - A check the user asked for answers in the window, where it was asked.
+  - The decision and the download are the window's, in its two update dialogs. The first launch
+    after an update says how it went, there too.
 
 HOW THE INSTALL ENDS. Download, then `ready`, and NOTHING HAPPENS until the window says `proceed`:
 the progress dialog takes its controls away and gives the closing sentence time to be heard first,
@@ -36,11 +42,14 @@ import install_handoff
 import paths
 import settings_file
 from selfupdate import check as checks
-from selfupdate import checker, downloader, interval, phrases, signing
+from selfupdate import checker, downloader, phrases, signing
 from selfupdate.versions import UpdateVersion
 from version import __version__
 
 # settings.json keys.
+_AT_START_KEY = "app_update_at_start"
+# The schedule a settings file from an older version carries instead of `_AT_START_KEY`, in days,
+# where 0 was "only when I ask". Read for that file's first start and never written.
 _DAYS_KEY = "app_update_days"
 _LAST_CHECKED_KEY = "app_update_last_checked"
 _SKIPPED_KEY = "app_update_skipped"
@@ -48,13 +57,9 @@ _SKIPPED_KEY = "app_update_skipped"
 # launch, which is the only process that can say whether the install took.
 _INSTALLING_KEY = "app_update_installing"
 
-# How long after start-up before the first automatic check. The greeting and the window's first
-# reads own those seconds, and an update is something the user can deal with whenever they like.
-SETTLE_S = 60
-
-# How often the running app asks `interval.is_due`. AccessCaster lives in the tray for days, so the
-# check has to come round while it runs, not only at launch.
-POLL_S = 3600
+# How long after a start-up check that could not reach the server before the one retry. Started at
+# sign-in, the app can come up before the network does.
+RETRY_S = 60
 
 # How long the window has, once the download is ready, to say `proceed`. Generous: it waits for a
 # long sentence to be read first. Past it the dialog is taken to be gone.
@@ -64,12 +69,9 @@ PROCEED_WITHIN_S = 120
 # installer has not closed it, so the install has not happened. Whole minutes: the sentence says it.
 NOT_BACK_WITHIN_S = 180
 
-# How long a report from the far side of a restart waits for the window to take it before it is
-# raised as a notification instead. The restart opens the window, which takes it within seconds.
-REPORT_WAIT_S = 30
-
 # Said after the shared `phrases.settings_status`, because the firmware check is this app's alone.
-FIRMWARE_TOO = " The same schedule checks the connected desk's firmware."
+FIRMWARE_TOO = (" The same setting has the connected desk checked for new firmware once each time "
+                "AccessCaster starts.")
 
 # Job stages, as the window reads them.
 DOWNLOADING = "downloading"
@@ -80,11 +82,12 @@ FAILED = "failed"
 CANCELLED = "cancelled"
 _ACTIVE = (DOWNLOADING, CHECKING, READY)
 
-# Installed by tray.py. `notify(text)` raises a Windows notification; `open_window()` shows the
-# window, which then finds `_open_request` set and opens the decision. Both are None in a DevTools
-# run, where there is no tray: the notice is then only logged.
-notify = None
+# Installed by tray.py. `open_window()` shows and raises the window; `ask_in_window()` asks a
+# waiting decision only if the window is already in front. Either way the window finds
+# `_open_request` set and opens the decision. Both are None in a DevTools run, where there is no
+# window: a found version is then only logged.
 open_window = None
+ask_in_window = None
 
 _lock = threading.Lock()
 # A check or a download is in flight. COVERS THE NETWORK CALL ONLY, never the decision: held across
@@ -94,7 +97,7 @@ _busy = False
 # the decision without going back to the network.
 _offer = None
 _job = None
-# The tray asked the window to open the decision.
+# The window is to open the decision the next time it is in front.
 _open_request = False
 # What the last update did, from the far side of its restart: {"kind": "updated" | "failed", "text"}.
 _report = None
@@ -159,25 +162,54 @@ def _later(seconds, fn, *args) -> None:
 # ---- start-up -----------------------------------------------------------------------------------
 
 def start() -> None:
-    """Report what the last update did, then keep the automatic check running. Called once, from
+    """Report what the last update did, then make the start-up check. Called once, from
     `service.start`."""
     global _started
     if _started:
         return
     _started = True
     _read_outcome()
-    threading.Thread(target=_auto_loop, daemon=True, name="update-check").start()
+    if checks_at_start() and _auto_check_allowed():
+        threading.Thread(target=_check_at_start, daemon=True, name="update-check").start()
 
 
-def _auto_loop() -> None:
-    time.sleep(SETTLE_S)
-    while True:
-        if _auto_check_allowed() and interval.is_due(_setting(_DAYS_KEY, interval.DEFAULT),
-                                                     _setting(_LAST_CHECKED_KEY), time.time()):
-            result = _run_check()
-            if result is not None and result.offer is not None:
-                _notify(phrases.available(result.offer.version))
-        time.sleep(POLL_S)
+def _check_at_start() -> None:
+    """The start-up check, and its one retry when the server could not be reached. A version found
+    is asked in the window (`_ask`)."""
+    for wait in (0, RETRY_S):
+        time.sleep(wait)
+        result = _run_check()
+        if result is None:
+            # A check the user asked for is already running, and answers for itself.
+            return
+        if result.verdict != checks.COULD_NOT_CHECK:
+            break
+    if result.offer is not None:
+        checker.log(f"version {result.offer.version} is available")
+        _ask()
+
+
+def _ask() -> None:
+    """Have the window open the decision as soon as it is in front."""
+    global _open_request
+    with _lock:
+        _open_request = True
+    if ask_in_window is not None:
+        ask_in_window()
+
+
+def checks_at_start() -> bool:
+    """Whether AccessCaster checks for a new version as it starts. The desk's firmware check
+    (`firmware_auto`) follows the same setting, so one switch covers both. On by default."""
+    settings = settings_file.load()
+    if _AT_START_KEY in settings:
+        return bool(settings[_AT_START_KEY])
+    return str(settings.get(_DAYS_KEY, 1)) != "0"
+
+
+def set_at_start(on: bool) -> dict:
+    settings_file.update(**{_AT_START_KEY: bool(on)})
+    return {"ok": True, **_settings_payload()}
 
 
 def _auto_check_allowed() -> bool:
@@ -190,24 +222,10 @@ def _auto_check_allowed() -> bool:
     if not signing.is_configured():
         checker.log("no public key is built in, so no check was made")
         return False
+    if checks.PLATFORM is None:
+        checker.log("no build is published for this system, so no check was made")
+        return False
     return True
-
-
-def check_days() -> int:
-    """How often, in days, the automatic checks run (`interval.NEVER` for only when asked). The
-    desk's firmware check (`firmware_auto`) keeps the same schedule, so one setting covers both."""
-    return interval.normalise(_setting(_DAYS_KEY, interval.DEFAULT))
-
-
-def _notify(text: str) -> None:
-    """A Windows notification from the tray icon: how an automatic check that finds something says
-    so, without speaking over the screen reader."""
-    checker.log(f"notice: {text}")
-    if notify is not None:
-        try:
-            notify(text)
-        except Exception as exc:
-            checker.log(f"the notification could not be raised: {exc}")
 
 
 # ---- the check ----------------------------------------------------------------------------------
@@ -221,9 +239,8 @@ def _run_check():
         _busy = True
     try:
         result = checker.run(running_version(), _setting(_SKIPPED_KEY))
-        # WRITTEN EVEN WHEN THE CHECK FAILED. Without that, a machine offline every morning would
-        # ask on every launch and never get an answer. The cost is one missed day.
-        settings_file.update(**{_LAST_CHECKED_KEY: time.time()})
+        if result.verdict != checks.COULD_NOT_CHECK:
+            settings_file.update(**{_LAST_CHECKED_KEY: time.time()})
         with _lock:
             _offer = result.offer
         return result
@@ -260,19 +277,6 @@ def check_now() -> dict:
     return {"ok": False, "message": phrases.COULD_NOT_CHECK}
 
 
-def check_from_tray() -> None:
-    """The tray menu's item, on a thread of its own so the menu does not wait on the network. An
-    offer opens the decision in the window; anything else is answered in a notification, which is
-    where the user asked from."""
-    def work():
-        reply = check_now()
-        if reply.get("offer"):
-            request_decision()
-        else:
-            _notify(reply.get("message") or phrases.COULD_NOT_CHECK)
-    threading.Thread(target=work, daemon=True, name="update-check-tray").start()
-
-
 def held_version():
     """The version waiting to be offered, or None. The tray's menu label reads it."""
     with _lock:
@@ -280,7 +284,8 @@ def held_version():
 
 
 def request_decision() -> None:
-    """Have the window open the decision: the tray's Install item and the notification's click."""
+    """Open the window and check there: the tray menu's update item. A version already held opens
+    the decision without going back to the network (`check_now`)."""
     global _open_request
     with _lock:
         _open_request = True
@@ -324,11 +329,6 @@ def skip(version: str) -> dict:
         if _offer is not None and _offer.version == turned_down:
             _offer = None
     return {"ok": True, "message": phrases.skipped(turned_down)}
-
-
-def set_interval(days: int) -> dict:
-    settings_file.update(**{_DAYS_KEY: interval.normalise(days)})
-    return {"ok": True, **_settings_payload()}
 
 
 # ---- the download -------------------------------------------------------------------------------
@@ -383,14 +383,12 @@ def _downloaded(job: _Job, outcome: str, path) -> None:
 
 
 def _forget_the_offer() -> None:
-    """After a download that went wrong, throw away BOTH the held offer and the last-checked stamp.
-    A held offer opens the decision without re-reading the index, so keeping one after a failure
-    asks for the same URL on every press, and a republished index could never reach a running app.
-    Dropping the stamp makes the next automatic check due at once."""
+    """After a download that went wrong, throw away the held offer. A held offer opens the decision
+    without re-reading the index, so keeping one after a failure asks for the same URL on every
+    press, and a republished index could never reach a running app."""
     global _offer
     with _lock:
         _offer = None
-    settings_file.update(**{_LAST_CHECKED_KEY: ""})
 
 
 def job() -> dict:
@@ -474,9 +472,9 @@ def _read_outcome() -> None:
         # A skip is forgotten once an update has landed: the version turned down is behind us.
         settings_file.update(**{_SKIPPED_KEY: ""})
         checker.log(f"updated to {running}")
-        _report = {"kind": "updated", "text": phrases.just_updated(running)}
+        _report = {"kind": "updated", "version": str(running),
+                   "text": phrases.just_updated(running)}
         _discard_downloads()
-    _later(REPORT_WAIT_S, _report_unclaimed)
 
 
 def report_waiting() -> bool:
@@ -487,19 +485,11 @@ def report_waiting() -> bool:
 
 
 def take_report():
-    """The report, once. The window takes it when the restart opens it."""
+    """The report, once. The window takes it the first time it is in front after the restart."""
     global _report
     with _lock:
         report, _report = _report, None
     return report
-
-
-def _report_unclaimed() -> None:
-    """The window did not take the report in time. Said as a notification instead, so the user
-    hears the outcome of what they started."""
-    report = take_report()
-    if report is not None:
-        _notify(report["text"])
 
 
 def _discard_downloads() -> None:
@@ -517,18 +507,16 @@ def _discard_downloads() -> None:
 # ---- what the window reads ----------------------------------------------------------------------
 
 def _settings_payload() -> dict:
-    days = interval.normalise(_setting(_DAYS_KEY, interval.DEFAULT))
+    at_start = checks_at_start()
     try:
         stamp = float(_setting(_LAST_CHECKED_KEY) or 0)
     except (TypeError, ValueError):
         stamp = 0
     last = datetime.date.fromtimestamp(stamp) if stamp > 0 else None
-    return {"days": days,
-            "choices": [{"days": d, "label": label}
-                        for d, label in zip(interval.CHOICES, interval.LABELS, strict=True)],
-            "hint": phrases.settings_status(interval.describe(days), last,
-                                            _setting(_SKIPPED_KEY) or "", datetime.date.today())
-            + FIRMWARE_TOO}
+    return {"at_start": at_start,
+            "hint": phrases.settings_status(at_start, last, _setting(_SKIPPED_KEY) or "",
+                                            datetime.date.today())
+            + (FIRMWARE_TOO if at_start else "")}
 
 
 def state() -> dict:

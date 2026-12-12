@@ -35,13 +35,17 @@ PORTABLE = (
     "announcer_mute_tones",
     "announcer_record_feedback",
     "announcer_record_tones",      # the tick box an older export carries
+    "announcer_custom_names_only",
+    # Filed under each desk's serial, so carried to another computer they rename only the same desk.
+    "channel_names",
     "record_mute_announcer",
     "clip_warning",
     "value_speech",
     "callme_contacts",
     "callme_auto_extend",
     "callme_ringtone",
-    "app_update_days",
+    "app_update_at_start",
+    "app_update_days",             # the schedule an older file carries in its place
     "keep_in_tray",
 )
 
@@ -75,7 +79,7 @@ EXCLUDED = {
     "app_update_installing": "it is this copy's record of an update in progress",
     # PER-DESK FIRMWARE CHECK STATE (firmware_auto.py), filed under each desk's serial.
     "firmware_check_last": "it is when each desk on this computer last checked for firmware",
-    "firmware_check_told": "it names the firmware each desk on this computer was last told about",
+    "firmware_check_told": "it names the firmware each desk on this computer was last asked about",
 }
 
 # Every settings key this module has an opinion about. A key in settings.json that is in NONE of

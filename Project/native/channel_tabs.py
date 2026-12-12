@@ -185,6 +185,17 @@ class SettingsTab(Tab):
                 apply.Bind(wx.EVT_BUTTON, self._on_apply_mic_type)
                 self.sizer.Add(apply, 0, wx.ALL, gap(6))
 
+        self.custom_name = labelled(self, self.sizer, "Your name for this channel",
+                                    lambda p: wx.TextCtrl(p, size=dip(p, 260),
+                                                          style=wx.TE_PROCESS_ENTER))
+        a11y.describe(self.custom_name,
+                      "Used everywhere in AccessCaster, beside RODE's name. The desk's screen and "
+                      "RODE's app keep RODE's name. Leave it empty for RODE's name alone.")
+        self.custom_name.Bind(wx.EVT_TEXT_ENTER, self._on_save_name)
+        save = wx.Button(self, label="Save name")
+        save.Bind(wx.EVT_BUTTON, self._on_save_name)
+        self.sizer.Add(save, 0, wx.ALL, gap(6))
+
     def show(self, rec):
         super().show(rec)
         self.mute.acc.description = (
@@ -206,6 +217,19 @@ class SettingsTab(Tab):
                    if rec.get("wireless_muted") is None else ""))
         if self.mic_type is not None:
             self._fill_mic_types(rec.get("mic_type"))
+        if not self.custom_name.HasFocus():
+            self.custom_name.ChangeValue(rec.get("custom_name") or "")
+
+    def _on_save_name(self, event):
+        source = event.GetEventObject()
+
+        def saved(reply):
+            self.reply(source, reply)
+            if reply.get("ok"):
+                # Every label naming this channel changes: the full read rebuilds the pages.
+                self.page.section.refresh(False)
+        call(self, channel_actions.action_set_channel_name, self.page.name,
+             self.custom_name.GetValue(), done=saved)
 
     def _no_wireless(self):
         wireless = (self.page.section.data or {}).get("wireless_mics") or {}

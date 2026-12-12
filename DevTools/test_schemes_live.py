@@ -80,7 +80,7 @@ def drive_chat(src_code: dict, faders: set) -> None:
     print("\n2. APPLY the built-in 'Chat = my mic only'")
     res = routing_schemes.apply(builtins[routing_schemes.BUILTIN_CHAT_MIC_ONLY]["scheme"])
     check("apply reports ok", res["ok"], True)
-    check("and touched the Chat output only", res["outputs"], ["Chat"])
+    check("and touched the Chat output only", res["outputs"], ["Chat output"])
     time.sleep(SETTLE)
     chat = chat_now("mic only")
     if chat is None:

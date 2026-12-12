@@ -197,6 +197,35 @@ def action_set_mixer_trigger(grid: int, mode: int) -> dict:
                       "Trigger mode must be 0 (Momentary) or 1 (Latching).")
 
 
+def action_set_ducking_depth(db: int) -> dict:
+    """The desk-wide ducking depth in dB (negative), one of soundpad.ducking_depths()."""
+    if db not in {d["value"] for d in soundpad.ducking_depths()}:
+        return {"ok": False, "message": "That is not one of the ducking depths."}
+    if "unit_settings" not in devices.get_active_device().caps:
+        return {"ok": False, "message": "The ducking depth is read-only on this device."}
+    try:
+        with desk_access.hid_lock:
+            return soundpad.set_ducking_depth(db)
+    except Exception as exc:
+        return {"ok": False, "message": f"Could not change the ducking depth: {exc}"}
+
+
+def action_set_fx_input(grid: int, mic: int) -> dict:
+    """Voice-FX pads: which mic the effect processes (0 = Mic 1)."""
+    offered = {m["value"] for m in soundpad.fx_inputs()}
+    return _pad_write(grid, "Could not change which mic the effect is on",
+                      lambda: soundpad.set_fx_input(grid, mic),
+                      invalid=None if mic in offered else "This desk has no such mic.")
+
+
+def action_set_fx_trigger(grid: int, mode: int) -> dict:
+    """Voice-FX pads: Momentary (0, only while held) or Latching (1, press on / press again off)."""
+    return _pad_write(grid, "Could not change the pad's trigger mode",
+                      lambda: soundpad.set_fx_trigger(grid, mode),
+                      invalid=None if mode in (0, 1) else
+                      "Trigger mode must be 0 (Momentary) or 1 (Latching).")
+
+
 def action_set_pad_trigger(grid: int, field: str, value: int) -> dict:
     """MIDI trigger pads: change ONE field of what the pad sends (type, control, channel, on, off),
     or turn the custom mapping off again with field="custom", value=0.

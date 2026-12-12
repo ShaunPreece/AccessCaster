@@ -3,7 +3,7 @@ shortcuts_page.py and help_section.py), offline: each shortcut listed with what 
 keys, the selection kept across a write and moved to a neighbour on a delete, the pad keys switch
 partly ticked, the restore question counting what is lost, the voices and outputs offered from what
 Windows reports, the Windows level shown only for a stream that has one, the after-update report
-waiting for the window to come to the front, and the help split into
+waiting for the window to come to the front and its support dialog, and the help split into
 topics read from help.txt with the running version. Nothing is shown and nothing touches a
 desk.
 
@@ -114,10 +114,11 @@ announcements = app_settings_section.AnnouncementsPage(section)
 check("before a read a switch refuses", announcements._unread(),
       "The announcement settings have not been read yet.")
 announcements.show({"on": True, "levels": False, "mute_tones": False, "clip_warning": True,
-                    "record_feedback": "tone", "remember": False, "volume": 60, "voice": "Zira",
+                    "record_feedback": "tone", "custom_names_only": True, "remember": False,
+                    "volume": 60, "voice": "Zira",
                     "output": "", "voices": ["David", "Zira"], "outputs": []})
 check("each switch shows its setting", [s.box.GetValue() for s in announcements.switches],
-      [True, False, False, True, False])
+      [True, False, False, True, True, False])
 check("recording's sound is a choice of three, showing the setting",
       (announcements.record_feedback.control.GetCount(),
        announcements.record_feedback.control.GetStringSelection()), (3, "Play a tone"))
@@ -153,25 +154,89 @@ def run_timers(ms):
     app.MainLoop()
 
 
-waiting = [{"kind": "updated", "text": "AccessCaster has updated to version 9.9.9."}]
+FAILED = "The update did not install, and AccessCaster is still on version 9.9.8."
+waiting = [{"kind": "failed", "text": FAILED}]
+opened = []
 reports = (app_settings_section.app_updates,
            {"report_waiting": lambda: bool(waiting), "take_report": lambda: waiting.pop()})
 inactive = InactiveFrame()
 updates = app_settings_section.UpdatesPage(type("S", (), {"frame": inactive})())
-with patched(reports, (app_settings_section, {"call": lambda _o, fn, *a, done=None: done(fn(*a))})):
+with patched(reports, (app_settings_section, {
+        "call": lambda _o, fn, *a, done=None: done(fn(*a)),
+        "updated": lambda _parent, line, _say: opened.append(line)})):
     updates.take_report()
     check("the report waits while the window is not in front", (len(waiting), inactive.said),
           (1, []))
     inactive.active = True
     inactive.ProcessEvent(wx.ActivateEvent(wx.wxEVT_ACTIVATE, True))
     check("coming to the front takes it", len(waiting), 0)
-    check("but says it only once the screen reader has read the window", inactive.said, [])
+    check("but says a failure only once the screen reader has read the window", inactive.said, [])
     run_timers(app_settings_section.AFTER_FOCUS_MS + 150)
-    check("then says it", inactive.said, ["AccessCaster has updated to version 9.9.9."])
+    check("then says it", inactive.said, [FAILED])
     inactive.ProcessEvent(wx.ActivateEvent(wx.wxEVT_ACTIVATE, True))
     run_timers(app_settings_section.AFTER_FOCUS_MS + 150)
     check("and only once", len(inactive.said), 1)
+
+    waiting.append({"kind": "updated", "text": "AccessCaster is now version 9.9.9."})
+    updates.take_report()
+    run_timers(150)
+    check("an update that took opens its dialog instead of saying a line",
+          (opened, inactive.said[1:]), (["AccessCaster is now version 9.9.9."], []))
 inactive.Destroy()
+
+# ---- the dialog after an update ---------------------------------------------------------------
+from native import update_dialogs  # noqa: E402
+
+shown, browsed, said = [], [], []
+
+
+def show_modal(dialog):
+    texts = [w.GetLabel() for w in dialog.GetChildren() if isinstance(w, wx.StaticText)]
+    buttons = [w for w in dialog.GetChildren() if isinstance(w, wx.Button)]
+    shown.append({"title": dialog.GetTitle(), "texts": texts,
+                  "buttons": [b.GetLabel() for b in buttons],
+                  "default": dialog.GetDefaultItem().GetLabel(),
+                  "escape": dialog.GetEscapeId()})
+    return answer[0]
+
+
+answer = [update_dialogs.SUPPORT]
+with patched((update_dialogs.TextDialog, {"ShowModal": show_modal}),
+             (update_dialogs, {"open_support_page": lambda: browsed.append(1)})):
+    update_dialogs.updated(None, "AccessCaster is now version 9.9.9.", said.append)
+    got = shown[0]
+    check("it is titled for the update", got["title"], "AccessCaster updated")
+    check("it says the version first", got["texts"][0], "AccessCaster is now version 9.9.9.")
+    check_true("then asks for support, signed", got["texts"][-1] == "Shaun."
+               and any("If not, enjoy the update all the same." in t for t in got["texts"]))
+    check("its buttons", got["buttons"], ["Support this project", "Close"])
+    check("it lands on Support", got["default"], "Support this project")
+    check("Escape closes it", got["escape"], update_dialogs.CLOSE)
+    check("Support opens the support page", browsed, [1])
+    answer[0] = update_dialogs.CLOSE
+    update_dialogs.updated(None, "AccessCaster is now version 9.9.9.", said.append)
+    check("Close opens nothing", (browsed, said), ([1], []))
+
+# ---- what the window asks as it comes to the front --------------------------------------------
+from native import frame as frame_module  # noqa: E402
+
+asks = []
+window = type("W", (), {"check_updates": lambda self: asks.append("update"),
+                        "install_firmware": lambda self: asks.append("firmware")})()
+pending = {"update": True, "firmware": True}
+dialog_open = [True]
+with patched((frame_module, {"modal_dialogs": lambda: [object()] if dialog_open[0] else []}),
+             (frame_module.app_updates, {"take_request": lambda: pending.pop("update", False)}),
+             (frame_module.firmware_auto, {"take_ask": lambda: pending.pop("firmware", False)})):
+    frame_module.MainFrame.ask_waiting(window)
+    check("nothing is asked over another dialog", (asks, len(pending)), ([], 2))
+    dialog_open[0] = False
+    frame_module.MainFrame.ask_waiting(window)
+    check("the app's own update first, on its own", asks, ["update"])
+    frame_module.MainFrame.ask_waiting(window)
+    check("the firmware the next time the window is in front", asks, ["update", "firmware"])
+    frame_module.MainFrame.ask_waiting(window)
+    check("and each only once", asks, ["update", "firmware"])
 
 # ---- help ------------------------------------------------------------------------------------
 topics = help_section.topics()

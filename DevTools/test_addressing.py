@@ -48,7 +48,7 @@ from _testkit import as_device, check, check_true, decode_record, on_layout, pat
 # the lookup existed, and the ones every capture of RODE's own app shows. A key's address is its
 # block's root position plus its copy; a fader's level is the FADER node after four POTs.
 LEGACY_ROOT = {
-    "PHYSICALINTERFACE": 0x00, "RECORDER": 0x03, "GUI": 0x07, "HEADPHONE": 0x09, "OUTPUT": 0x0D,
+    "PHYSICALINTERFACE": 0x00, "DUCKER": 0x01, "RECORDER": 0x03, "GUI": 0x07, "HEADPHONE": 0x09, "OUTPUT": 0x0D,
     "MASTERCHANNEL": 0x0E, "SYSTEM": 0x0F, "NETWORK": 0x10, "CHANNEL": 0x1C,
     "EFFECTS_PARAMETERS": 0x26, "MIXMINUSES": 0x31, "MIX": 0x4C, "INPUTSOURCE": 0x26E,
     "SHOWCONTROL": 0x28E, "RECORDINGS": 0x28F, "SOUNDPADS": 0x29A, "PADEFFECTS": 0x29D,
@@ -320,7 +320,7 @@ PID0092_ROOT = {
     "MIX": ((0, 0x37), (156, 0xFF), (247, 0x17D)),
     "INPUTSOURCE": ((0, 0xDF), (12, 0x161), (19, 0x295)),
     "SHOWCONTROL": ((0, 0xED),), "RECORDINGS": ((0, 0xEE),), "SOUNDPADS": ((0, 0xF4),),
-    "PADEFFECTS": ((0, 0xF6),),
+    "PADEFFECTS": ((0, 0xF6),), "DUCKER": ((0, 0xF8),),
 }
 
 

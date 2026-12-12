@@ -115,12 +115,19 @@ class HelpPage(wx.Panel):
             sizer.Add(button, 0, wx.ALL, gap(6))
 
     def _on_support(self, event):
-        # `webbrowser.open` returns False, rather than raising, when no browser could be started.
-        if not webbrowser.open(SUPPORT_URL):
-            self.frame.reply(event.GetEventObject(), {
-                "ok": False,
-                "message": f"The support page could not be opened. Go to {SUPPORT_URL} in your "
-                           "browser."})
+        refusal = open_support_page()
+        if refusal:
+            self.frame.reply(event.GetEventObject(), refusal)
+
+
+def open_support_page():
+    """Open the support page in the default browser. None, or a reply to speak when no browser
+    could be started (`webbrowser.open` returns False then, rather than raising)."""
+    if webbrowser.open(SUPPORT_URL):
+        return None
+    return {"ok": False,
+            "message": f"The support page could not be opened. Go to {SUPPORT_URL} in your "
+                       "browser."}
 
 
 class HelpSection:

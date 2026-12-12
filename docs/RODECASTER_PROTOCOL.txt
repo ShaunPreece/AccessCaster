@@ -782,10 +782,22 @@ Main Mix does NOT undo it; a soft reset does. Nothing reads either property, and
 every meaningful value restores exactly, so the only real hazard is that a
 kind-filtered read (values(..., "bool")) silently undercounts.
 
-LEVEL: writable only on an UNLINKED cross-point in a CUSTOM output. Writing 0.25
-gives "0.25|<anchor>" and read_matrix_levels reports level 0.25, linked False.
-RELINKING is the restore: the cell goes back to following the fader and reads
-level == anchor again. Byte-clean afterwards.
+LEVEL: on an UNLINKED cross-point in a CUSTOM output, mixLevelWithAnchor is
+written as an absolute level. Writing 0.25 gives "0.25|<anchor>" and
+read_matrix_levels reports level 0.25, linked False.
+OFFSET: on a LINKED cross-point the same write sets an offset from the fader and
+the cross-point stays linked. The desk takes the written level less the written
+anchor and adds it to the fader's position: on Game in USB 2, linked at
+"0.755906|0.755906", "0.6|0" read back "1.35591|0.755906", "-0.2|0" read back
+"0.555906|0.755906" and "0.5|0.755906" read back "0.5|0.755906", mixLink True
+each time (Pro II, fw 1.7.6, 10th December 2026). So "<offset>|0" sets the offset
+wherever the fader is. The offset is kept as the fader moves: Music in
+Headphone 2 read "0.115718|0.11811", then "0.225954|0.228346" after its fader
+moved. A level above 1 is stored as written.
+An unlink keeps the level the cross-point is at, offset included ("0.655905" with
+the anchor at "0.755906"), and clears mixLink on a source on a fader.
+RELINKING is the restore: the cell goes back to following the fader with no
+offset and reads level == anchor again. Byte-clean afterwards.
 
 MUTING A CHANNEL MUTES ITS WHOLE MATRIX ROW. channelOutputMute on a strip also sets
 mixMute on all 13 cross-points for that source (13 = the row stride), and clearing
@@ -929,6 +941,21 @@ hardware, read-back verified, restored exactly.
   * SCALE is 0..127 (faderMax = 127), and faderLevel/127 IS that source's
     cross-point level: 92/127 = 0.724409 matched the read level exactly, on three
     faders independently.
+  * GAIN OF A CHANNEL LEVEL (the 0..1 cross-point level, which is also the fader
+    position). Measured 11th December 2026 on a Pro II, fw 1.7.7: a -20 dBFS tone into
+    Windows (USB 1), the USB 1 output made a Custom mix carrying only that source,
+    unlinked at each level, read on the Main Stereo capture with Windows' own volumes
+    subtracted. UNITY IS A BAND: every level from 0.66 to 0.74 passes the signal at
+    0.00 dB (within 0.03; every reading carried the same -0.02, so the values below
+    are the readings with it removed). Elsewhere, piecewise linear between:
+        1.00 +6.0   0.95 +4.5   0.90 +3.0   0.85 +2.25  0.80 +1.5   0.79 +1.25
+        0.78 +1.0   0.77 +0.75  0.76 +0.5   0.75 +0.25  0.65 -0.5   0.64 -1.0
+        0.63 -1.5   0.62 -2.0   0.61 -2.5   0.60 -3.0   0.55 -4.5   0.50 -6.0
+        0.45 -9.0   0.40 -12.0  0.35 -15.0  0.30 -18.0  0.25 -21.0  0.20 -24.0
+        0.15 -36.0  0.10 -48.0  0.05 -54.0  0.01 -59    0.00 silence
+    A channel's input level (inputDigitalGain) is a true dB gain: -10 to 0 moved the
+    output by 10.0 dB. A source that is on no fader carries no audio at all, in any
+    mix, whatever its cross-points say.
   * The rotary ENCODER is what moves it on the desk (press to select, turn to
     adjust), which is why turning the encoder pushes faderLevel plus all 13 of that
     source's mixLevelWithAnchor cross-points.
@@ -1282,6 +1309,12 @@ All built on the blank-pad template with no effects block: NO region-B object, N
 a commit that sets the final padType.
   Mixer (padType 3): padMixerMode int 0 Censor / 1 Trash Talk / 2 Fade In-Out /
     3 Back Channel / 4 Ducking; padMixerTriggerMode int 0 Momentary / 1 Latching.
+  Voice FX (padType 2), on the pad record: padEffectInput int 0-3 = Mic 1-4 (the mic
+    the effect processes, one per pad); padEffectTriggerMode int 0 Momentary / 1
+    Latching, the same polarity again. Measured 11th December 2026 by holding the pad
+    over MIDI on a Pro II: at 0 padActive is True while held and False on release; at 1
+    it stays True until the next press. Both write in place, as one pad-record
+    property each; the create path leaves 0 and 1.
   MIDI Trigger (padType 4): default CC padTriggerControl = padIdx, padTriggerChannel
     = 1, padTriggerOn = 127, padTriggerOff = 0; custom via padTriggerCustom = True +
     padTriggerType (0 CC / 1 Note) + control / channel / on / off.

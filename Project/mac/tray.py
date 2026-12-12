@@ -1,8 +1,7 @@
 """macOS's `tray`: an icon in the menu bar, with wx's TaskBarIcon, which is an NSStatusItem
 showing an NSMenu, the system's own menu that VoiceOver reads as one.
 
-Choosing the icon opens its menu: a menu bar item has no separate "open" action. Notifications are
-wx's NotificationMessage, which macOS shows in its Notification Centre.
+Choosing the icon opens its menu: a menu bar item has no separate "open" action.
 """
 from __future__ import annotations
 
@@ -50,7 +49,6 @@ class Icon:
     def __init__(self, owner):
         self._owner = owner
         self._icon = _MenuBarIcon(owner)
-        self._notice = None
 
     def add(self) -> None:
         path = resource_path("assets", "icon.ico")
@@ -65,16 +63,6 @@ class Icon:
 
     def destroy(self) -> None:
         self._icon.Destroy()
-
-    def notify(self, text: str, title: str) -> None:
-        wx.CallAfter(self._show_notice, text, title)
-
-    def _show_notice(self, text: str, title: str) -> None:
-        notice = wx.adv.NotificationMessage(title, text)
-        notice.Bind(wx.adv.EVT_NOTIFICATION_MESSAGE_CLICK,
-                    lambda _event: self._owner.notice_chosen())
-        notice.Show()
-        self._notice = notice        # held, or the click has nothing left to arrive at
 
     def post_open(self) -> None:
         wx.CallAfter(self._owner.open_window)

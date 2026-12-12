@@ -41,7 +41,7 @@ _SHOWN = (STRUCTURAL
           | set(channels.CHANNEL_FX_ON.values())
           | {p for params in channels.CHANNEL_FX_PARAMS.values() for p in params}
           | {"inputMicrophoneGain", "inputDigitalGain", "inputPower", "inputPhaseFlip"}
-          | {"outputMixMinus", "mixDisabled", "mixLevelWithAnchor"}
+          | {"outputMixMinus", "mixDisabled", "mixLevelWithAnchor", "mixLink"}
           | {"faderLevel", "headphoneType", "outputMonLevel", "outputMonMute", "outputBTLevel",
              "outputBTMute", "outputMonAutoMute", "outputBTAutoMute"}
           | {"outputMultiBypass", "masterCompellorOn", "masterCompellorThreshold",

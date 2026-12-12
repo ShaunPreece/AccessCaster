@@ -24,22 +24,6 @@ def tray_install(version):
     return f"Install &update to version {version}"
 
 
-# The title of every Windows notification this feature raises.
-NOTIFICATION_TITLE = "AccessCaster update"
-
-
-def available(version):
-    """The unprompted notice, raised as a Windows notification from the tray
-    icon, so it neither moves focus nor talks over the screen reader in the
-    app's own voice.
-
-    IT NAMES BOTH WAYS TO ACT, because a notice nobody can act on is just
-    noise, and the window may not be open when it arrives."""
-    return (f"AccessCaster version {version} is available. Press {KEY} in the "
-            "AccessCaster window, or choose Install update from its tray "
-            "menu, to hear what changed and install it.")
-
-
 def confirm_title(version):
     """The decision dialog's title, which is also its accessible name. A
     question, because it is a decision."""
@@ -123,8 +107,8 @@ AFTER_DESK_WORK_KEPT = ("Install the update again once it finishes. The "
 COULD_NOT_START = "The update could not start."
 
 # A download that did not finish.
-COULD_NOT_DOWNLOAD =("Could not download the update. Nothing has changed, "
-                      "and AccessCaster will try again another day.")
+COULD_NOT_DOWNLOAD = ("Could not download the update. Nothing has changed, "
+                      f"and {KEY} tries again whenever you want it.")
 
 # The downloaded file did not match the checksum in the index.
 #
@@ -184,10 +168,11 @@ def skipped(version):
 
 
 def just_updated(now):
-    """Said on the first launch after an update the app installed itself. The
-    confirmation has to come from the other side of the restart, because the
-    process that started the installer is gone by the time it finishes."""
-    return f"AccessCaster has updated to version {now}."
+    """The first line of the window's dialog on the first launch after an
+    update the app installed itself. The confirmation has to come from the
+    other side of the restart, because the process that started the installer
+    is gone by the time it finishes."""
+    return f"AccessCaster is now version {now}."
 
 
 def update_did_not_take(running, installer_path):
@@ -202,22 +187,23 @@ def update_did_not_take(running, installer_path):
             f"{installer_path}, if you want to run it yourself.")
 
 
-def settings_status(how_often, last_checked, skipped, today):
-    """The hint under the Updates page's Check for updates dropdown: how often AccessCaster
+def settings_status(at_start, last_checked, skipped, today):
+    """The hint under the Updates page's start-up check box: when AccessCaster
     looks, when it last did, any version being skipped, and the way to look
-    now. Not an announcement; it describes the dropdown and is rewritten
-    whenever that changes.
+    now. Not an announcement; it describes the box and is rewritten whenever
+    that changes.
 
-    `how_often` is `interval.describe`, passed in rather than imported, and
     `last_checked` is a date or None."""
+    when = ("each time it starts" if at_start
+            else "only when you ask it to")
     looked = (f" It last looked {age(last_checked, today)}."
               if last_checked else " It has not looked yet.")
     # A skipped version is named, because it is the one reason a check can
     # honestly find nothing while a newer version exists.
     turned_down = f" You chose to skip version {skipped}." if skipped else ""
-    return (f"AccessCaster looks for a new version {how_often}.{looked}"
+    return (f"AccessCaster looks for a new version {when}.{looked}"
             f"{turned_down} Check for updates now, or {KEY} anywhere in the "
-            "AccessCaster window, looks now, whatever this is set to.")
+            "AccessCaster window, looks now.")
 
 
 _WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven",

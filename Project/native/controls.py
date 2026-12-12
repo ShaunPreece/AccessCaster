@@ -12,6 +12,7 @@ import time
 
 import wx
 
+import desk_labels
 from desk_labels import range_words
 from native import a11y
 from native.calls import LatestWins, call
@@ -146,6 +147,12 @@ class Slider:
             else:
                 self._landing = wx.CallLater(self.FOCUSED_SETTLE_MS, self._land)
             return
+        self._land()
+
+    def retarget(self):
+        """The slider now stands for something else (another source, another output): show its
+        value at once, without waiting out the last move."""
+        self._moved_at = 0.0
         self._land()
 
     def _land(self):
@@ -284,6 +291,12 @@ class Number(_Field):
 def percent_words(value):
     """A slider's value in words, for one that runs 0 to 100."""
     return f"{value} percent"
+
+
+def channel_level_words(value):
+    """A channel level slider's value (0 to 100) in words: unity, decibels or percent, as the
+    speech setting chooses."""
+    return desk_labels.channel_level_words(value / 100)
 
 
 def set_choices(choice, labels) -> bool:

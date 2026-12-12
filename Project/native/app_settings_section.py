@@ -13,6 +13,7 @@ import wx.lib.scrolledpanel as scrolled
 import announcer
 import app_settings_actions
 import app_updates
+import channel_names
 import clip_warning
 import desk_labels
 import speech
@@ -22,7 +23,7 @@ from native.controls import Choice, Slider, Switch, record_field
 from native.dialogs import confirm, report
 from native.pages import AFTER_FOCUS_MS, Page, add_button, gap, page_body, read_only, set_text
 from native.shortcuts_page import ShortcutsPage
-from native.update_dialogs import decide
+from native.update_dialogs import decide, updated
 from wording import OS_NAME, TRAY
 
 TITLE = "App settings"
@@ -77,6 +78,10 @@ class AnnouncementsPage(scrolled.ScrolledPanel):
          "Says Main mix clipping when the desk's main mix reaches full scale. Like every "
          "announcement, it is silent during a recording unless announcements stay on while "
          "recording."),
+        ("custom_names_only", "Announce only my own names for channels",
+         channel_names.action_set_only_custom,
+         ("For a channel you have named on its Channel settings tab. Off, it is announced by your "
+          "name and then RODE's, such as Windows, USB 1. On, by your name alone.")),
         ("remember", "Start with announcements the way I left them",
          announcer.action_set_announce_remember,
          "Without this, announcements switch back on every time the app starts."),
@@ -278,7 +283,8 @@ def _import_file(path):
 
 
 class UpdatesPage(wx.Panel):
-    """How often AccessCaster looks for a new version of itself, and looking now (F12 anywhere)."""
+    """Whether AccessCaster looks for a new version of itself as it starts, and looking now (F12
+    anywhere)."""
 
     def __init__(self, section):
         super().__init__(section.frame.host)
@@ -288,8 +294,9 @@ class UpdatesPage(wx.Panel):
         self.data = None             # the last `app_updates.state`
         self._checking = False
         sizer, parent = page_body(self)
-        self.days = Choice(self, parent, sizer, "Check for updates", [], app_updates.set_interval,
-                           *self.field("days"), guard=self._unread, accepted=self._interval_set)
+        self.at_start = Switch(self, parent, sizer, "Check for updates when AccessCaster starts",
+                               app_updates.set_at_start, *self.field("at_start"),
+                               guard=self._unread, accepted=self._at_start_set)
         self.hint = read_only(parent, sizer, "Update status", height=60)
         add_button(parent, sizer, "Check for updates now", lambda _e: self.check(),
                    "F12 does the same from anywhere in the AccessCaster window.")
@@ -300,15 +307,14 @@ class UpdatesPage(wx.Panel):
     def _unread(self):
         return "The update settings have not been read yet." if self.data is None else None
 
-    def _interval_set(self, reply):
+    def _at_start_set(self, reply):
         set_text(self.hint, reply.get("hint") or "")
 
     def read(self, announce=False):
         def done(reply):
             self.data = reply
             settings = reply.get("settings") or {}
-            self.days.set_items([(c["days"], c["label"]) for c in settings.get("choices") or []])
-            self.days.show()
+            self.at_start.show()
             set_text(self.hint, settings.get("hint") or "")
             if announce:
                 self.frame.say("Update settings read.")
@@ -316,9 +322,8 @@ class UpdatesPage(wx.Panel):
 
     def take_report(self):
         """What the last update did, from this side of its restart. Taken only once the window
-        is the active one: a line said while it is still coming to the front is dropped by the
-        screen reader, and taking the report cancels the notification that would say it instead
-        (`app_updates._report_unclaimed`)."""
+        is the active one: a dialog or a line said while it is still coming to the front is
+        dropped by the screen reader."""
         if self.frame.IsActive():
             self._take_report()
         else:
@@ -337,7 +342,11 @@ class UpdatesPage(wx.Panel):
 
         def done(reply):
             found = reply.get("report")
-            if found:
+            if not found:
+                return
+            if found["kind"] == "updated":
+                wx.CallAfter(updated, self.frame, found["text"], self.frame.say)
+            else:
                 wx.CallLater(AFTER_FOCUS_MS, self.frame.say, found["text"])
         call(self, take, done=done)
 

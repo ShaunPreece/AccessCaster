@@ -1,5 +1,5 @@
-"""Windows' `tray`: the notification-area icon, its hidden window, its menu and its notifications,
-and finding the copy already running.
+"""Windows' `tray`: the notification-area icon, its hidden window and its menu, and finding the
+copy already running.
 
 The menu is a real HMENU shown with TrackPopupMenu, with a checkable item's state as a native
 checkmark, so a screen reader reads it as a standard menu without anything of ours describing it.
@@ -42,13 +42,6 @@ _FIRST_MENU_ID = 1023
 # Shell notification-icon constants not all exposed by win32con.
 NIN_SELECT = win32con.WM_USER + 0        # left-click / Space on the selected icon
 NIN_KEYSELECT = win32con.WM_USER + 1     # Enter on the selected icon
-NIN_BALLOONUSERCLICK = win32con.WM_USER + 5   # the user chose our notification
-NIIF_INFO = 0x01
-# A notification raised in the user's first hour after signing in to a new machine waits, as
-# Windows asks of every app.
-NIIF_RESPECT_QUIET_TIME = 0x80
-# The shell refuses a notification body longer than this, in characters.
-_NOTIFY_MAX = 255
 NOTIFYICON_VERSION_4 = 4
 _TRAY_ICON_ID = 1
 
@@ -144,8 +137,6 @@ class Icon:
         event = win32api.LOWORD(lparam)
         if event in (win32con.WM_CONTEXTMENU, win32con.WM_RBUTTONUP):
             self._show_menu()
-        elif event == NIN_BALLOONUSERCLICK:
-            self._owner.notice_chosen()
         elif event in _OPEN_EVENTS:
             # WM_LBUTTONUP is the only event the Windows 11 hidden-icons overflow sends, for a
             # click, Enter, a screen reader or UIA Invoke alike: it never sends NIN_SELECT. On the
@@ -189,14 +180,6 @@ class Icon:
         if wparam:
             self._owner.session_ending()
         return 0
-
-    def notify(self, text: str, title: str) -> None:
-        """Shell_NotifyIcon posts to the shell and does not need this window's thread."""
-        if len(text) > _NOTIFY_MAX:
-            text = text[:_NOTIFY_MAX - 1].rsplit(" ", 1)[0]
-        nid = (self.hwnd, _TRAY_ICON_ID, win32gui.NIF_INFO, 0, 0, "", text, 10000,
-               title, NIIF_INFO | NIIF_RESPECT_QUIET_TIME)
-        win32gui.Shell_NotifyIcon(win32gui.NIM_MODIFY, nid)
 
     def post_open(self) -> None:
         win32gui.PostMessage(self.hwnd, WM_OPEN_WINDOW, 0, 0)

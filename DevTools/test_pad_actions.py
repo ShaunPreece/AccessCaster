@@ -81,6 +81,8 @@ CALLS = [
     ("action_set_pad_loop", lambda g: pad_actions.action_set_pad_loop(g, True)),
     ("action_set_play_mode", lambda g: pad_actions.action_set_play_mode(g, 0)),
     ("action_set_mixer_trigger", lambda g: pad_actions.action_set_mixer_trigger(g, 0)),
+    ("action_set_fx_input", lambda g: pad_actions.action_set_fx_input(g, 0)),
+    ("action_set_fx_trigger", lambda g: pad_actions.action_set_fx_trigger(g, 0)),
     ("action_set_pad_trigger", lambda g: pad_actions.action_set_pad_trigger(g, "control", 1)),
     ("action_set_pad_envelope", lambda g: pad_actions.action_set_pad_envelope(g, "start", 0.0)),
     ("action_set_pad_fade", lambda g: pad_actions.action_set_pad_fade(g, "fade_in", 1.0)),
@@ -106,6 +108,13 @@ check_in("a play mode outside 0-2 is named, with the three options spelled out",
 check_in("a mixer trigger outside 0-1 says which two it may be",
          "0 (Momentary) or 1 (Latching)",
          pad_actions.action_set_mixer_trigger(1, 7)["message"])
+check_in("a voice-effect trigger outside 0-1 says which two it may be",
+         "0 (Momentary) or 1 (Latching)",
+         pad_actions.action_set_fx_trigger(1, 7)["message"])
+check_in("a ducking depth off the list is refused before the desk is touched",
+         "not one of the ducking depths", pad_actions.action_set_ducking_depth(-7)["message"])
+check_in("a mic the desk does not have is refused",
+         "no such mic", pad_actions.action_set_fx_input(1, 9)["message"])
 check_in("an empty pad name asks for one rather than writing a blank",
          "enter a name", pad_actions.action_set_pad_name(1, "   ")["message"])
 check_in("an unknown MIDI trigger field is refused BY NAME, and lists the real ones",

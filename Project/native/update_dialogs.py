@@ -19,10 +19,17 @@ import app_updates
 import desk_access
 from selfupdate import phrases
 from native.calls import call
-from native.dialogs import JobDialog, paragraphs, report
+from native.dialogs import JobDialog, TextDialog, paragraphs, report
+from native.help_section import open_support_page
 from native.pages import dip, gap
 
 INSTALL, SKIP, LATER = wx.ID_OK, wx.ID_NO, wx.ID_CANCEL
+SUPPORT, CLOSE = wx.ID_OK, wx.ID_CLOSE
+
+# Under the new version's line in the dialog the first launch after an update opens.
+SUPPORT_TEXT = ("I build AccessCaster in my own time, and every update takes many hours of "
+                "building and testing on real hardware. If you're able to support that work, it "
+                "would mean a great deal. If not, enjoy the update all the same.\n\nShaun.")
 POLL_MS = 400
 # The closing sentence's reading time, per character: about a default speech rate, so a faster one
 # is never cut off, within a floor and a ceiling.
@@ -56,6 +63,8 @@ class DecisionDialog(wx.Dialog):
         self.SetSizerAndFit(sizer)
         self.Bind(wx.EVT_BUTTON, lambda event: self.EndModal(event.GetId()))
         self.SetEscapeId(LATER)
+        # The start-up check opens this unasked, so Enter is the answer that changes nothing.
+        self.FindWindow(LATER).SetDefault()
         self.CentreOnParent()
 
 
@@ -69,6 +78,20 @@ def decide(parent, offer, say):
              done=lambda reply: say(reply.get("message") or "Done."))
     elif answer == INSTALL:
         install(parent, offer, say)
+
+
+def updated(parent, first_line, say):
+    """The first launch after an update: the new version, then a request for support. It lands on
+    Support this project; Close and Escape leave it. `say` speaks a browser that would not open."""
+    dialog = TextDialog(parent, "AccessCaster updated", f"{first_line}\n\n{SUPPORT_TEXT}",
+                        [(SUPPORT, "Support this project"), (CLOSE, "Close")],
+                        default=SUPPORT, escape=CLOSE)
+    with dialog:
+        answer = dialog.ShowModal()
+    if answer == SUPPORT:
+        refusal = open_support_page()
+        if refusal:
+            say(refusal["message"])
 
 
 def install(parent, offer, say):

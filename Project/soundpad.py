@@ -592,7 +592,7 @@ def read_pads_live(min_banks: int = 3, max_banks: int | None = None,
     bc_props = [s["prop"] for s in back_channel_sources()]
     mixer_fields = _fields_by_padidx(
         blob, ["padMixerMode", "padMixerTriggerMode", "padPlayMode", "padFilePath"]
-        + bc_props + TRIGGER_PROPS + EXTRA_PAD_PROPS)
+        + FX_PAD_PROPS + bc_props + TRIGGER_PROPS + EXTRA_PAD_PROPS)
     mixer_modes = mixer_fields["padMixerMode"]
     mixer_triggers = mixer_fields["padMixerTriggerMode"]
     play_modes = mixer_fields["padPlayMode"]
@@ -651,6 +651,7 @@ def read_pads_live(min_banks: int = 3, max_banks: int | None = None,
                   if mixer_mode == MIXER_MODE["censor"] else None)
         if censor is not None:
             censor["custom"] = bool(censor["custom"])
+        is_fx = bool(info and info["type"] == PAD_TYPE_VOICE_FX)
         grid.append({
             "grid": n,
             "bank": (n - 1) // pads_per_bank + 1,
@@ -674,6 +675,9 @@ def read_pads_live(min_banks: int = 3, max_banks: int | None = None,
             "mixer_mode": (mixer_modes.get(pidx) if is_mixer else None),
             # Momentary(0)/Latching(1), mixer pads only.
             "mixer_trigger": (mixer_triggers.get(pidx) if is_mixer else None),
+            # A voice-FX pad's mic (padEffectInput) and Momentary(0)/Latching(1); null elsewhere.
+            "fx_input": (mixer_fields["padEffectInput"].get(pidx) if is_fx else None),
+            "fx_trigger": (mixer_fields["padEffectTriggerMode"].get(pidx) if is_fx else None),
             # {prop: bool} for Back Channel pads only; null for anything else.
             "back_channel": members,
             # What a MIDI trigger pad sends; null for anything else. See TRIGGER_FIELD.
@@ -704,6 +708,10 @@ def read_pads_live(min_banks: int = 3, max_banks: int | None = None,
         "back_channel_sources": back_channel_sources(),
         "mixer_triggers": [{"value": v, "label": MIXER_TRIGGER_LABEL[v]}
                            for v in sorted(MIXER_TRIGGER_LABEL)],
+        "fx_inputs": fx_inputs(),
+        # Desk-wide, not a pad property: every Ducking pad's settings show the same value.
+        "ducking_depth": _whole_db(rr.keyed_value(blob, t.DUCKER, "duckerDepth")),
+        "ducking_depths": ducking_depths(),
         # The MIDI trigger mapping fields and their ranges, so the editor's labels, help text and
         # limits come from the same spec the write validation uses.
         "trigger_edit": trigger_choices(),
@@ -1021,8 +1029,8 @@ def set_pad_replay(grid: int, replay: bool) -> dict:
 # semantics confirmed). Each entry: kind (int/float/bool/str), label, optional min/max (clamped),
 # applies_to (a tuple of padTypes the property is meaningful for, or None = any), and help text.
 # set_pad_property() can write an unregistered property given an explicit kind, but only registry
-# entries are clamped and type-gated. padEffectInput, padEffectTriggerMode and the mixer
-# sub-params other than those registered here have no confirmed value mapping, so they stay out.
+# entries are clamped and type-gated. The mixer sub-params other than those registered here have no
+# confirmed value mapping, so they stay out.
 
 # --- Back Channel participants (mixer pads in mode 3) -----------------------------------------
 # A Back Channel pad opens a private off-air talkback room: while it is engaged the member
@@ -1126,7 +1134,67 @@ PAD_PROP = {
         "kind": "int", "label": "Trigger mode", "said": "trigger mode", "applies_to": (3,),
         "min": 0, "max": 1,
     },
+    # Which mic a voice-FX pad processes: 0 to 3 for Mic 1 to Mic 4. One mic per pad.
+    "padEffectInput": {
+        "kind": "int", "label": "Mic", "said": "mic", "applies_to": (2,), "min": 0, "max": 3,
+    },
+    # A voice-FX pad's trigger: 0 Momentary, 1 Latching, the same way round as the mixer and MIDI
+    # pads. At 0 the pad is engaged while held and off on release; at 1 it stays engaged until the
+    # next press.
+    "padEffectTriggerMode": {
+        "kind": "int", "label": "Trigger mode", "said": "trigger mode", "applies_to": (2,),
+        "min": 0, "max": 1,
+    },
 }
+
+# DUCKING DEPTH (duckerDepth on the DUCKER block): how far a Ducking pad lowers every channel but
+# Mic 1 while Mic 1 has sound on it, in dB. One value for the whole desk, so it is read with the
+# pads and shown in every Ducking pad's settings. The desk stores any value, so the list is the
+# range that is heard to work: each step down to 90 dB is quieter, and 90 is close to silent. The
+# factory value is -9.
+DUCKING_FACTORY_DB = -9
+
+
+def ducking_depths() -> list[dict]:
+    """The depths offered, as [{"value": -9, "label": "9 decibels (factory setting)"}]."""
+    return [{"value": -d, "label": f"{d} decibels"
+             + (" (factory setting)" if -d == DUCKING_FACTORY_DB else "")}
+            for d in list(range(3, 31, 3)) + list(range(40, 91, 10))]
+
+
+def _whole_db(value):
+    return round(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def set_ducking_depth(db: int) -> dict:
+    """Write the desk-wide ducking depth and read it back."""
+    t.set_unit_setting("duckerDepth", float(db))
+    got = _whole_db(rr.keyed_value(rr.read_model_stable(fresh=True), t.DUCKER, "duckerDepth"))
+    if got != int(db):
+        return {"ok": False, "message": f"The desk did not take that: ducking depth reads {got}."}
+    return {"ok": True, "message": f"Ducking depth {-int(db)} decibels."}
+
+
+# What the create path leaves a voice-FX pad on, so a restore writes only a saved value that differs.
+FX_CREATE_INPUT = 0
+FX_CREATE_TRIGGER = 1
+
+
+def fx_inputs() -> list[dict]:
+    """The mics THIS desk can put a voice-FX pad on, as [{"value": padEffectInput, "label"}]."""
+    return [{"value": int(c["name"][3:]) - 1, "label": c["label"]}
+            for c in devices.get_active_device().ui_channels
+            if c.get("kind") == "mic" and c["name"][3:].isdigit()]
+
+
+def set_fx_input(grid: int, mic: int) -> dict:
+    """Voice-FX pads: which mic the effect processes (padEffectInput, 0 = Mic 1)."""
+    return set_pad_property(grid, "padEffectInput", mic)
+
+
+def set_fx_trigger(grid: int, mode: int) -> dict:
+    """Voice-FX pads: Momentary (0) or Latching (1). See MIXER_TRIGGER_LABEL."""
+    return set_pad_property(grid, "padEffectTriggerMode", mode)
 
 # MIDI TRIGGER MAPPING (padType 4). All eight padTrigger* fields, exposed under short names so the
 # payload, the writer and the profile share ONE definition. The firmware's default, which is what a
@@ -1215,12 +1283,13 @@ CENSOR_FIELD = {
 }
 EXTRA_PAD_PROPS = (list(ENV_FIELD.values()) + list(FADE_FIELD.values())
                    + list(CENSOR_FIELD.values()))
+FX_PAD_PROPS = ["padEffectInput", "padEffectTriggerMode"]
 # Every pad property the grid (`read_pads_live`) is built from, for following the desk. The ones a
 # pad pushes as it plays (padActive, padProgress) are not among them.
 PAD_GRID_PROPS = frozenset(
     ["padIdx", "padType", "padName", "padReplay", "padGain", "padLoop", "padColourIndex",
      "padMixerMode", "padMixerTriggerMode", "padPlayMode", "padFilePath"]
-    + [s["prop"] for s in BACK_CHANNEL_SOURCES] + TRIGGER_PROPS + EXTRA_PAD_PROPS)
+    + FX_PAD_PROPS + [s["prop"] for s in BACK_CHANNEL_SOURCES] + TRIGGER_PROPS + EXTRA_PAD_PROPS)
 # One flat {key: property} map for the restore path. The censor FILE PATH is left out on purpose:
 # restoring a path whose audio may not be on the unit would point a pad at nothing, and putting the
 # file there is an upload, not a setting. It is still saved, so nothing is lost.
@@ -1408,6 +1477,7 @@ _SPOKEN_CHOICES = {
     "padColourIndex": PAD_COLOUR_NAME,
     "padPlayMode": PLAY_MODE_LABEL,
     "padMixerTriggerMode": MIXER_TRIGGER_LABEL,
+    "padEffectTriggerMode": MIXER_TRIGGER_LABEL,
     "padTriggerMode": TRIGGER_MODE_LABEL,
     "padTriggerType": TRIGGER_TYPE_LABEL,
 }
@@ -1421,6 +1491,8 @@ def _spoken_value(name: str, value) -> str:
         return choices[value].split(" (")[0]
     if isinstance(value, bool):
         return "on" if value else "off"
+    if name == "padEffectInput":
+        return f"Mic {int(value) + 1}"
     if name == "padGain":
         return f"{value:g} dB"
     if name in ENV_FIELD.values():
@@ -2562,6 +2634,7 @@ def backup_pads(dest_dir: str, progress=None) -> dict:
             # pad's latching/momentary trigger, and which channels a Back Channel pad carries.
             "play_mode": p["play_mode"], "mixer_trigger": p["mixer_trigger"],
             "back_channel": p["back_channel"],
+            "fx_input": p["fx_input"], "fx_trigger": p["fx_trigger"],
             # A MIDI trigger pad's mapping (what it actually sends). Without it a restored trigger
             # pad comes back on the firmware default and a custom mapping is silently lost. All
             # eight fields are kept, including `send`, whose meaning is unknown: a backup records
@@ -2897,8 +2970,9 @@ def _fx_effect_matches(saved: dict, pad_props: dict | None, objects: list, pool_
     `pad_props` is the live pad node's properties, `objects` every region-B object's properties.
     The comparison is against pad_records.expected_effect_object, which is every property the create
     writes, so it is a total match: the same property set, every on-flag, every param. The pad must
-    also rest as a restored one does (padActive off, padEffectTriggerMode 1), and the pool must be
-    clean, because a duplicate or orphan is what the rebuild's scrub repairs."""
+    also rest disengaged on the saved mic and trigger mode, and the pool must be clean, because a
+    duplicate or orphan is what the rebuild's scrub repairs. A profile that predates the mic and
+    trigger mode stands for what the create path leaves, Mic 1 and latching."""
     if not pool_clean or not pad_props:
         return False
     stack = saved.get("fx_stack")
@@ -2913,8 +2987,14 @@ def _fx_effect_matches(saved: dict, pad_props: dict | None, objects: list, pool_
     except ValueError:
         return False
     if (pad_props.get("padIdx") != pidx or pad_props.get("padType") != PAD_TYPE_VOICE_FX
-            or pad_props.get("padActive") is not False
-            or pad_props.get("padEffectTriggerMode") != 1):
+            or pad_props.get("padActive") is not False):
+        return False
+    want_input = saved.get("fx_input")
+    want_trigger = saved.get("fx_trigger")
+    if (pad_props.get("padEffectInput")
+            != (FX_CREATE_INPUT if want_input is None else int(want_input))
+            or pad_props.get("padEffectTriggerMode")
+            != (FX_CREATE_TRIGGER if want_trigger is None else int(want_trigger))):
         return False
     mine = [o for o in objects if o.get("effectsIdx") == pidx]
     if len(mine) != 1 or set(mine[0]) != set(want):
@@ -3104,6 +3184,13 @@ def restore_pads(pads: list, src_dir: str, progress=None, verify_first: bool = T
                 check(set_pad_property(grid, "padLoop", bool(e["loop"])), "loop")
             if ptype == PAD_TYPE_MIXER and e.get("mixer_trigger") is not None:
                 check(set_mixer_trigger(grid, int(e["mixer_trigger"])), "trigger mode")
+            if ptype == PAD_TYPE_VOICE_FX:
+                fx = [(prop, int(e[key])) for prop, key, made in
+                      (("padEffectInput", "fx_input", FX_CREATE_INPUT),
+                       ("padEffectTriggerMode", "fx_trigger", FX_CREATE_TRIGGER))
+                      if e.get(key) is not None and int(e[key]) != made]
+                if fx:
+                    check(set_pad_properties(grid, fx), "mic and trigger mode")
             # A MIDI trigger's mapping. Written in ONE session, and only when the saved pad actually
             # HAD a custom mapping: the create path already reproduces the firmware default exactly,
             # so writing the default numbers back would be five seconds of transfer mode to change

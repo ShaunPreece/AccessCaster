@@ -22,7 +22,8 @@ def read() -> dict:
     `channel_actions.action_get_channels(percent=False)`, and the output mixes (`matrix`,
     `rcp_read.read_matrix_state` keyed by index, with `output_mixes.matrix_model`'s layout as
     `matrix_model`), the fader layout (`faders`: `fader_model` as `model`, then `layout`, `labels`
-    and `stereo` as a fader write's reply carries them), the Levels page's state (`levels`,
+    and `stereo` as a fader write's reply carries them, and `faders.fader_choices` as `choices`),
+    the Levels page's state (`levels`,
     `_levels`) and the Master Mix page's (`master`, `master_outputs.window_master`)."""
     try:
         with desk_access.hid_lock:
@@ -45,6 +46,7 @@ def from_dump(blob: bytes) -> dict:
         layout = [cis[i] if i < len(cis) else None for i in range(spec.count)]
         reply["faders"] = {"model": faders.fader_model(), "layout": layout,
                            "labels": [faders.channel_name(c, spec) for c in layout],
+                           "choices": faders.fader_choices(layout, spec),
                            "stereo": faders.stereo_link_state(cis, spec)}
         reply["levels"] = _levels(blob)
         reply["master"] = master_outputs.window_master(blob)
@@ -65,7 +67,6 @@ def _levels(blob: bytes) -> dict:
         auto_mute={which: master_outputs.auto_mute(blob, which) for which in auto_mute},
         headphone_types=master_outputs.headphone_types(blob),
         model={"faders": list(faders.active_faders().level_faders),
-               "monitor_mix": output_mixes.monitor_mix_model(),
                "auto_mute": [[which, spec["label"]] for which, spec in auto_mute.items()],
                "headphones": {
                    "outputs": [lab for _sel, lab in phones.outputs],

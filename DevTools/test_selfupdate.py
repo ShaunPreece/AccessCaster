@@ -20,6 +20,7 @@ import re
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 import _bootstrap  # noqa: F401  (puts Project/ on sys.path; import FIRST)
@@ -31,7 +32,7 @@ from _testkit import check, check_true, patched
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from selfupdate import check as checks
-from selfupdate import checker, downloader, indexfile, interval, phrases, signing
+from selfupdate import checker, downloader, indexfile, phrases, signing
 from selfupdate.versions import UpdateVersion
 from version import HISTORY, __version__
 
@@ -99,12 +100,44 @@ check("an x64 build is windows-x64", checks.platform_for("win-amd64"), "windows-
 check("an ARM64 build is windows-arm64", checks.platform_for("win-arm64"), "windows-arm64")
 check("a 32-bit build has no folder", checks.platform_for("win32"), None)
 
-print("\nHOW OFTEN")
-check("never is never due", interval.is_due(interval.NEVER, 0, 1e9), False)
-check("a first run is due", interval.is_due(1, None, 1e9), True)
-check("a day is respected", interval.is_due(1, 1e9 - 3600, 1e9), False)
-check("a last check in the future is due rather than stuck", interval.is_due(1, 2e9, 1e9), True)
-check("an unknown stored period is the default", interval.normalise(3), interval.DEFAULT)
+print("\nWHEN IT CHECKS")
+
+
+def at_start(settings):
+    with patched((app_updates.settings_file, {"load": lambda: dict(settings)})):
+        return app_updates.checks_at_start()
+
+
+check("on by default", at_start({}), True)
+check("an older file's 'only when I ask' reads as off", at_start({"app_update_days": 0}), False)
+check("and any other period as on", at_start({"app_update_days": 7}), True)
+check("the setting itself wins over an older file's period",
+      at_start({"app_update_at_start": False, "app_update_days": 1}), False)
+
+
+def start_up(verdicts, offer=None):
+    """`_check_at_start` against checks answering `verdicts` in turn: (checks made, asked?)."""
+    made, asked = [], []
+
+    def run_check():
+        made.append(1)
+        verdict = verdicts[len(made) - 1]
+        return types.SimpleNamespace(verdict=verdict,
+                                     offer=offer if verdict == checks.AVAILABLE else None)
+    with patched((app_updates, {"_run_check": run_check, "_ask": lambda: asked.append(1)}),
+                 (app_updates.time, {"sleep": lambda _s: None})):
+        app_updates._check_at_start()
+    return len(made), bool(asked)
+
+
+found = types.SimpleNamespace(version="2.64.0")
+check("a version found at start-up is asked in the window",
+      start_up([checks.AVAILABLE], found), (1, True))
+check("nothing new: one check, nothing asked", start_up([checks.UP_TO_DATE]), (1, False))
+check("a skipped version: nothing asked", start_up([checks.SKIPPED]), (1, False))
+check("no connection yet: one retry, which can still find it",
+      start_up([checks.COULD_NOT_CHECK, checks.AVAILABLE], found), (2, True))
+check("and only one", start_up([checks.COULD_NOT_CHECK, checks.COULD_NOT_CHECK]), (2, False))
 
 print("\nTHE SIGNED CHECK")
 private = Ed25519PrivateKey.generate()
@@ -237,7 +270,7 @@ with tempfile.TemporaryDirectory() as folder:
     check("a good one on disk is only checked", stages.seen, ["checking"])
 
 print("\nTHE WORDING")
-sentences = [phrases.available("2.64.0"), phrases.confirm_title("2.64.0"),
+sentences = [phrases.confirm_title("2.64.0"),
              phrases.CONFIRM_AFTER, phrases.CHECKING, phrases.DOWNLOADING,
              phrases.CHECKING_STAGE, phrases.READY_STAGE, phrases.CANCELLED_DOWNLOAD,
              phrases.COULD_NOT_DOWNLOAD, phrases.WRONG_CHECKSUM, phrases.COULD_NOT_CHECK,
@@ -246,7 +279,8 @@ sentences = [phrases.available("2.64.0"), phrases.confirm_title("2.64.0"),
              phrases.not_back("2.64.0", 3), phrases.up_to_date("2.63.0"),
              phrases.skipped("2.64.0"), phrases.just_updated("2.64.0"),
              phrases.update_did_not_take("2.63.0", r"C:\x\AccessCasterSetup-v2.64.0.exe"),
-             phrases.settings_status("once a day", None, "2.64.0", datetime.date(2026, 11, 1)),
+             phrases.settings_status(True, None, "2.64.0", datetime.date(2026, 11, 1)),
+             phrases.settings_status(False, None, "", datetime.date(2026, 11, 1)),
              phrases.tray_install("2.64.0"), phrases.TRAY_CHECK, phrases.AFTER_DESK_WORK,
              phrases.AFTER_DESK_WORK_KEPT, phrases.COULD_NOT_START]
 check("the not-back sentence says the app is still running, in words",
@@ -257,18 +291,15 @@ check("the dialog's wait is whole minutes, as the sentence says",
       app_updates.NOT_BACK_WITHIN_S % 60, 0)
 check("the settings hint gives F12 the whole AccessCaster window",
       "F12 anywhere in the AccessCaster window" in phrases.settings_status(
-          "once a day", None, "", datetime.date(2026, 11, 1)), True)
+          True, None, "", datetime.date(2026, 11, 1)), True)
 check("no sentence uses a dash a screen reader skips",
       [s for s in sentences if "\u2013" in s or "\u2014" in s], [])
 # A file name's "Setup-v2.64.0" is a name, not a version in prose.
 check("no version is written as v-number, read as volt",
       [s for s in sentences if re.search(r"(?<![\w-])v\d", s)], [])
-check_true("the notice names the key that acts on it", phrases.KEY in phrases.available("2.64.0"))
 check_true("a wrong checksum does not read as a failed download",
            phrases.WRONG_CHECKSUM != phrases.COULD_NOT_DOWNLOAD
            and "match" in phrases.WRONG_CHECKSUM)
-check_true("the notification fits the shell's 255 characters",
-           len(phrases.available("12.345.678-beta.910")) <= 255)
 check("a release three weeks old reads as weeks",
       phrases.age(datetime.date(2026, 10, 11), datetime.date(2026, 11, 1)), "three weeks ago")
 
@@ -338,14 +369,12 @@ with patched((checker, {"run": lambda running, skipped: found}),
                            (downloader.WRONG_CHECKSUM, None)})):
     reset()
     app_updates.check_now()
-    settings_file.update(**{app_updates._LAST_CHECKED_KEY: 1.0})
     app_updates.install("2.64.0")
     job = wait_for("failed")
     check("a wrong checksum fails with its own sentence", (job or {}).get("message"),
           phrases.WRONG_CHECKSUM)
-    check("the held offer is thrown away", app_updates.held_version(), None)
-    check("and so is the last-checked stamp, so the next check is a fresh read",
-          settings_file.load().get(app_updates._LAST_CHECKED_KEY), "")
+    check("the held offer is thrown away, so the next check is a fresh read",
+          app_updates.held_version(), None)
 
 with patched((signing, {"is_configured": lambda key=None: False})):
     check("a build with no key says so", app_updates.check_now().get("message"),

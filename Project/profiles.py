@@ -15,7 +15,10 @@ pads/ folder (pads_dir) and records their metadata under "pads".
 FORMAT: a profile is a FOLDER, profiles/<name>/profile.json (version 2), holding its pads/ audio
 beside it.
 
-LOCK BOUNDARY: save() and load() are pure (file ops + an already-read model blob). apply()
+A RESTORE PUTS BACK EVERYTHING OR THE SETUP ALONE (SCOPES), and either way check() compares the
+desk, read back afterwards, with what that scope wrote.
+
+LOCK BOUNDARY: save(), load() and check() are pure (file ops + an already-read model blob). apply()
 performs the device WRITES and assumes THE CALLER HOLDS the HID lock (`desk_access.hid_lock`):
 `profile_actions` takes it, reads the model under it, and hands the blob or loaded profile here.
 """
@@ -26,7 +29,9 @@ import os
 import shutil
 import time
 
+import channel_names
 import channels
+import desk_labels
 import desk_secrets
 import devices
 import diagnostics
@@ -37,6 +42,7 @@ import rcp_transfer
 import recorder
 import routing_schemes
 import usb_audio
+import wording
 from paths import data_path, safe_name, write_json
 from wording import count
 
@@ -102,6 +108,31 @@ UNIT_KEY = "unit"
 # They ARE saved, so the full snapshot still records how the desk was found.
 UNIT_NEVER_RESTORE = frozenset({"outputMonMute", "outputBTMute"})
 
+# ---- the user's own channel names --------------------------------------------------------------
+# {channel key: name} (`channel_names`): they say what is plugged in, which is part of a setup, so
+# both scopes put them back. They are AccessCaster's own, never written to the desk. A restore
+# makes the profile's set the whole set, so a setup brings no names from the one before; a profile
+# saved before names existed has no such key and leaves the current ones alone.
+NAMES_KEY = "channel_names"
+
+# ---- how much of a profile a restore puts back --------------------------------------------------
+# EVERYTHING is the whole profile. SETUP is what changes when the desk is re-plugged for another
+# job, and nothing else: which channel is on which fader, the virtual fader levels, and each
+# channel's input settings, effects and processing. It leaves alone everything a setup is not: the
+# master and output section (multitrack, the USB mode, auto-mutes, headphone types, Compellor,
+# delay), the output mixes, the monitor speaker level, MIDI, the desk's own settings and the pads.
+# So swapping setups never re-enumerates the desk's USB audio and never undoes a tweak made since.
+SCOPE_EVERYTHING = "everything"
+SCOPE_SETUP = "setup"
+SCOPES = (SCOPE_EVERYTHING, SCOPE_SETUP)
+
+# How far apart two floats may be and still be the same setting, when a restore is checked. Wider
+# than the desk's own rounding, because in simple mode it derives part of a chain from the three
+# VoxLab knobs and lands a hair off the value written.
+CHECK_FLOAT_EPS = 0.002
+# How many differences the check names before it only counts them: the sentence is listened to.
+CHECK_NAMED = 4
+
 
 def _unit_settings(blob: bytes) -> dict:
     """{prop: int|float} for every unit setting the dump carries. Bools are stored as 0/1 so the
@@ -164,8 +195,41 @@ def _snapshot(blob: bytes) -> dict:
     }
 
 
+def _master_settings(blob: bytes) -> dict:
+    """The master and output section as a profile holds it, read from a dump: what a save stores
+    and what a restore is checked against, so the two cannot drift apart."""
+    def output(n):
+        return rcp_read.keyed_value(blob, rcp_transfer.OUTPUT, n)
+
+    usb_mode, usb_expanded = recorder.split_usb_multitrack(output("outputMultiMode"))
+    return {
+        "multitrack": output("recordingMultitrackMode"),
+        # The rest of the "what do I end up with" set. The multitrack MODE without its processing
+        # bypass is half a decision: a profile taken on raw pre-fader tracks would come back
+        # processed, which is not recoverable after the take. `usb_multitrack` is the USB
+        # destination's own mode (see recorder.py).
+        "processing_bypass": output("recordingProcessingBypass"),
+        # And WHAT IT IS WRITTEN AS, for the same reason: a profile that restores what the take
+        # contains but not whether it is a WAV or an MP3 has backed up half the decision, and
+        # neither half is recoverable once the take exists.
+        "recording_format": output("recordingCompressionQuality"),
+        # SAVED AS THE TWO SETTINGS IT IS, not as the raw int (see recorder.py). A profile with a
+        # bare 0-2 in `usb_multitrack` and no `usb_expanded` reads as "that output mode, Standard".
+        "usb_multitrack": usb_mode,
+        "usb_expanded": usb_expanded,
+        "usb_processing_bypass": output("outputMultiBypass"),
+        "monitor_auto_mute": output("outputMonAutoMute"),
+        "bt_auto_mute": output("outputBTAutoMute"),
+        "headphone_types": master_outputs.headphone_types(blob),    # one per addressable output
+        # The master bus's Compellor and output delay, seven keys, built in master_outputs so the
+        # page and the backup cannot drift apart.
+        **master_outputs.master_processing(blob),
+    }
+
+
 def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=None,
-         product_id=None, device_name=None, baseline=False, show=None, hardware_id="") -> dict:
+         product_id=None, device_name=None, baseline=False, show=None, hardware_id="",
+         names=None) -> dict:
     """Build the full profile from an ALREADY-READ model `blob` + channel read `chans`, and write
     it to profiles/<safe>/profile.json. No device access - the caller did the read (and, for the
     optional `pads` backup, the pad read + file copy) under the lock. `pads` is the metadata list
@@ -190,7 +254,9 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
     show is the fast exact restore, this file is the NAME and the fallback for when the drive has
     been pulled, wiped or filled. `snapshot` is the handle because it is the only stable per-file
     one (a uid renumbers on every export, a uuid names the show rather than the file). None when
-    there was no removable drive to export to, which is the whole of a Duo's case."""
+    there was no removable drive to export to, which is the whole of a Duo's case.
+
+    `names` is the user's own channel names on this desk ({channel key: name}, see NAMES_KEY)."""
     existing = load(safe)
     if existing.get("ok") and is_baseline(existing["prof"]) and not baseline:
         return {"ok": False, "message":
@@ -214,7 +280,6 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
     fader_levels = [int(v) if isinstance(v, (int, float)) else None
                     for v in rcp_transfer.fader_levels(blob)]
     mon_level = output("outputMonLevel")
-    headphone_types = master_outputs.headphone_types(blob)
 
     # THE OUTPUT MIX MATRIX IS CAPTURED AS A MIX SCHEME. routing_schemes.capture already records
     # the WHOLE matrix - every output's mode, every cross-point's include/exclude, its link state
@@ -256,28 +321,7 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
             # (raw 0..1). See the capture comment above.
             "fader_levels": fader_levels,
             "monitor_level": mon_level,
-            "multitrack": output("recordingMultitrackMode"),
-            # The rest of the "what do I end up with" set. The multitrack MODE without its
-            # processing bypass is half a decision: a profile taken on raw pre-fader tracks would
-            # come back processed, which is not recoverable after the take. `usb_multitrack` is
-            # the USB destination's own mode (see recorder.py).
-            "processing_bypass": output("recordingProcessingBypass"),
-            # And WHAT IT IS WRITTEN AS, for the same reason: a profile that restores what the take
-            # contains but not whether it is a WAV or an MP3 has backed up half the decision, and
-            # neither half is recoverable once the take exists.
-            "recording_format": output("recordingCompressionQuality"),
-            # SAVED AS THE TWO SETTINGS IT IS, not as the raw int (see recorder.py). A profile with
-            # a bare 0-2 in `usb_multitrack` and no `usb_expanded` reads as "that output mode,
-            # Standard".
-            "usb_multitrack": recorder.split_usb_multitrack(output("outputMultiMode"))[0],
-            "usb_expanded": recorder.split_usb_multitrack(output("outputMultiMode"))[1],
-            "usb_processing_bypass": output("outputMultiBypass"),
-            "monitor_auto_mute": output("outputMonAutoMute"),
-            "bt_auto_mute": output("outputBTAutoMute"),
-            "headphone_types": headphone_types,                # one per addressable output
-            # The master bus's Compellor and output delay, seven keys, built in master_outputs so
-            # the page and the backup cannot drift apart.
-            **master_outputs.master_processing(blob),
+            **_master_settings(blob),
             # THE WHOLE output mix matrix, as a mix scheme (see the capture comment above), and
             # why not when it could not be read.
             "mix_scheme": mix_scheme,
@@ -291,6 +335,7 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
                  "ip": rcp_read.keyed_value(blob, rcp_transfer.NETWORK, "wifiIpAddress") or ""},
         "firmware": firmware,
         SNAPSHOT_KEY: _snapshot(blob),
+        NAMES_KEY: dict(names or {}),
     }
     if pads is not None:                  # optional SMART pad backup (files already copied)
         profile["pads"] = pads
@@ -521,42 +566,76 @@ class _Restore:
                 "notes": self.notes}
 
 
-def apply(prof, *, fader_spec, progress=None) -> dict:
+def apply(prof, *, fader_spec, progress=None, scope=SCOPE_EVERYTHING) -> dict:
     """Apply a loaded profile to the device. Returns {applied, failed, errs}. Paces the writes and
     keeps going past an individual failure, so one odd value cannot abort the whole restore.
 
     `fader_spec` is the connected desk's devices.FaderSpec: how many slots to write, and which
     sources a fader may take in each USB mode.
 
+    `scope` is how much of it: SCOPE_EVERYTHING, or SCOPE_SETUP for the fader layout, the virtual
+    fader levels and the channels alone (see SCOPES).
+
     THE CALLER MUST HOLD THE HID LOCK (this module does no locking). progress, if given, is called
     with a short human sentence at each section boundary, so a caller polling from a UI has
     something to say during the ~20 seconds of paced writes instead of one frozen message."""
+    if scope not in SCOPES:
+        raise ValueError(f"no restore scope {scope!r}")
+    whole = scope == SCOPE_EVERYTHING
     rs = _Restore(progress)
-    if prof.get("midi") is not None:
+    if whole and prof.get("midi") is not None:
         rs.write("MIDI control", lambda: rcp_transfer.set_midi_control(bool(prof["midi"])))
     routing = prof.get("routing") or {}
     # THE USB MODE GOES BEFORE THE LAYOUT. Game, Music, A and B exist as fader sources only in
     # Expanded, so a layout carrying them is refused by the fader gate until the desk is in that
     # mode, and one written while the desk is still in Standard gives faders that carry nothing.
-    expanded = _restore_usb_mode(rs, routing)
+    # A SETUP RESTORE NEVER WRITES THE USB MODE (see SCOPES): the layout is gated on the mode the
+    # desk is in, and a source that mode cannot carry is named in the result.
+    expanded = _restore_usb_mode(rs, routing) if whole else None
     if expanded is None:
         expanded = channels.usb_expanded()
     # THE FADER LAYOUT GOES NEXT, and the levels straight after it, before any channel processing.
     # Processing, effects and faderLevel are all addressed per fader STRIP (channels._strip_index),
     # so the layout decides where each of them has to be written. Written later, every restored
     # chain lands against the OLD layout and then has the layout moved out from under it.
-    _restore_layout(rs, routing, fader_spec, expanded)
-    _restore_levels(rs, routing)
+    _restore_layout(rs, routing, fader_spec, expanded,
+                    _processing_codes(prof.get("channels") or []))
+    _restore_levels(rs, routing, monitor=whole)
     _restore_channels(rs, prof.get("channels") or [])
-    _restore_master(rs, routing)
-    # The unit's own settings go last: none of them affects where another write lands.
-    _restore_unit(rs, prof.get(UNIT_KEY) or {})
+    if whole:
+        _restore_master(rs, routing)
+        # The unit's own settings go last: none of them affects where another write lands.
+        _restore_unit(rs, prof.get(UNIT_KEY) or {})
     return rs.result()
 
 
-def _restore_layout(rs, routing, fader_spec, expanded):
+def restore_names(prof, serial: str) -> str:
+    """Make the profile's channel names (NAMES_KEY) the names of desk `serial`, leaving out any
+    channel this desk does not have. Returns a sentence for the result when they could not be put
+    back, else "". No device writes: the names are AccessCaster's own."""
+    saved = prof.get(NAMES_KEY)
+    if not isinstance(saved, dict):
+        return ""
+    if not serial:
+        return " The channel names were not restored: the desk's serial is not known yet."
+    have = {c["name"] for c in devices.get_rode_device().every_ui_channel}
+    channel_names.set_all(serial, {key: name for key, name in saved.items() if key in have})
+    return ""
+
+
+def _processing_codes(prof_channels) -> tuple:
+    """The source codes of the channels whose processing `_restore_processing` writes."""
+    codes = {c["name"]: c["source_code"] for c in devices.get_active_device().every_ui_channel}
+    return tuple(codes[ch["name"]] for ch in prof_channels
+                 if ch.get("name") in codes
+                 and (ch.get("modules") or ch.get("params") or ch.get("advanced") is not None
+                      or ch.get("processing_on") is not None))
+
+
+def _restore_layout(rs, routing, fader_spec, expanded, processing_codes=()):
     """The fader layout, on a device with the "fader_write" cap; refused, and the user told,
-    elsewhere.
+    elsewhere. `processing_codes` is the channels whose processing the restore writes after the
+    layout (`_processing_codes`).
 
     Written by `faders.restore_layout`, gated by `faders.layout_codes` in the mode the desk is in
     once `_restore_usb_mode` has run. Empty faders and stereo links are part of the layout and come
@@ -574,7 +653,8 @@ def _restore_layout(rs, routing, fader_spec, expanded):
         res = faders.restore_layout(
             saved, fader_spec, bool(expanded),
             lambda i, code: rs.write(f"fader {i + 1}",
-                                     lambda: rcp_transfer.set_fader_source(i, code)))
+                                     lambda: rcp_transfer.set_fader_source(i, code)),
+            inherits=processing_codes)
     except Exception as exc:
         rs.refuse(f"fader layout: the desk's current layout could not be read ({exc}), "
                   f"not restored")
@@ -586,16 +666,16 @@ def _restore_layout(rs, routing, fader_spec, expanded):
     rs.note(res["note"])
 
 
-def _restore_levels(rs, routing):
-    """The virtual fader levels and the monitor speaker level. Gated on the device's own
-    "level_write" cap AND on it having a virtual fader, the same refusal the Levels page's
-    sliders make. Older profiles carry neither key and skip the whole block."""
+def _restore_levels(rs, routing, monitor=True):
+    """The virtual fader levels and, with `monitor`, the monitor speaker level. Gated on the
+    device's own "level_write" cap AND on it having a virtual fader, the same refusal the Levels
+    page's sliders make. Older profiles carry neither key and skip the whole block."""
     dev = devices.get_active_device()
     lvl_faders = dev.fader.level_faders if "level_write" in dev.caps else ()
     saved_levels = routing.get("fader_levels") or []
-    mon_level = routing.get("monitor_level")
+    mon_level = routing.get("monitor_level") if monitor else None
     if lvl_faders:
-        rs.step("Restoring fader and monitor levels.")
+        rs.step("Restoring fader and monitor levels." if monitor else "Restoring fader levels.")
         for idx in lvl_faders:
             if idx < len(saved_levels) and saved_levels[idx] is not None:
                 rs.write(f"fader {idx + 1} level", lambda idx=idx, v=saved_levels[idx]:
@@ -657,7 +737,7 @@ def _restore_channels(rs, prof_channels):
     types_now = _mic_types_now()
     for ch_i, ch in enumerate(prof_channels):
         cname = ch.get("name")
-        rs.step(f"Restoring {cname} ({ch_i + 1} of {len(prof_channels)}).")
+        rs.step(f"Restoring {ch.get('label') or cname} ({ch_i + 1} of {len(prof_channels)}).")
         if ch.get("kind") == "mic":
             if not channels.is_mic_channel(cname):
                 continue
@@ -850,14 +930,235 @@ def _restore_unit(rs, unit):
         rs.write(prop, lambda prop=prop, v=v: rcp_transfer.set_unit_setting(prop, v))
 
 
-def restore_result(safe, res) -> dict:
-    """Format the user-facing message for a completed restore."""
+# ---- the check after a restore (pure: an already-read blob and channel read) ------------------
+# A restore counts the writes it SENT. Whether the desk holds them is a different fact: a voicing
+# still applying throws a chain write away, a channel with no fader has no strip to take one, and
+# the desk clamps what it does not like. So the desk is read back and compared with the profile,
+# setting by setting, over exactly what that scope writes, and what differs is said by name.
+
+def _same(saved, now) -> bool:
+    if isinstance(saved, bool) or isinstance(now, bool):
+        return now is not None and bool(saved) == bool(now)
+    if isinstance(saved, (int, float)) and isinstance(now, (int, float)):
+        return abs(float(saved) - float(now)) <= CHECK_FLOAT_EPS
+    return saved == now
+
+
+def _said(value, names=None) -> str:
+    """A value as the sentence says it: on or off, a name where there is one, a short number.
+    `names` is a {value: name} map, or a function giving the words the pages use."""
+    if value is None:
+        return "nothing"
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    if callable(names):
+        return names(value)
+    if names is not None and value in names:
+        return str(names[value])
+    if isinstance(value, float):
+        return f"{value:.3f}".rstrip("0").rstrip(".") or "0"
+    return str(value)
+
+
+class _Check:
+    """The comparisons of one check: how many were made, and each difference as a phrase."""
+
+    def __init__(self):
+        self.checked = 0
+        self.differ = []
+
+    def same(self, what, saved, now, names=None):
+        """Compare one setting the profile holds. A setting it does not hold is not checked."""
+        if saved is None:
+            return
+        self.checked += 1
+        if isinstance(saved, bool) and now is not None:
+            now = bool(now)
+        if not _same(saved, now):
+            self.differ.append(f"{what} reads {_said(now, names)}, the profile says "
+                               f"{_said(saved, names)}")
+
+    def result(self) -> dict:
+        return {"checked": self.checked, "differ": self.differ}
+
+
+def check(prof, blob: bytes, chans: list, *, fader_spec, scope=SCOPE_EVERYTHING,
+          names_now=None) -> dict:
+    """Compare the desk, as `blob` and its channel read `chans` hold it, with what a restore of
+    `prof` in `scope` writes. Returns {checked, differ: [phrase]}. No device access. `names_now` is
+    the desk's channel names as they stand ({channel key: name}), checked against NAMES_KEY.
+
+    WHAT IS LEFT OUT IS WHAT A RESTORE LEAVES OUT: mutes, which are never written back, the output
+    mix matrix, which has its own count in the reply, and the pads."""
+    dev = devices.get_active_device()
+    ck = _Check()
+    fader_count = fader_spec.vector_length
+    routing = prof.get("routing") or {}
+    vec = rcp_read.strip_values(blob, "channelInputSource")
+    names = dict(dev.fader.all_labels)
+    names[-1] = "no channel"
+    if "fader_write" in dev.caps:
+        # Gated as the restore gated it: on the USB mode the desk is in now.
+        allowed = faders.layout_codes(fader_spec, bool(_master_settings(blob).get("usb_expanded")))
+        for i, code in enumerate((routing.get("faders") or [])[:fader_count]):
+            if code is not None and code in allowed:
+                ck.same(f"fader {i + 1}", int(code), vec[i] if i < len(vec) else None, names)
+    if "level_write" in dev.caps:
+        levels = rcp_transfer.fader_levels(blob)
+        saved_levels = routing.get("fader_levels") or []
+        for i in dev.fader.level_faders:
+            if i < len(saved_levels):
+                ck.same(f"fader {i + 1} level", saved_levels[i],
+                        levels[i] if i < len(levels) else None, _fader_level_words)
+    now_chans = {c.get("name"): c for c in chans or []}
+    lines = channels.line_level_channels()
+    for ch in prof.get("channels") or []:
+        _check_channel(ck, ch, now_chans.get(ch.get("name")) or {}, lines)
+    saved_names = prof.get(NAMES_KEY)
+    if isinstance(saved_names, dict) and names_now is not None:
+        rode = {c["name"]: channel_names.rode_short(c["label"])
+                for c in devices.get_rode_device().every_ui_channel}
+        for key in sorted((set(saved_names) | set(names_now)) & set(rode)):
+            ck.same(f"{rode[key]}'s name", saved_names.get(key, ""), names_now.get(key, ""),
+                    lambda name: name or "RODE's own")
+    if scope == SCOPE_EVERYTHING:
+        _check_whole(ck, prof, routing, blob)
+    return ck.result()
+
+
+def _check_channel(ck, ch, now, lines):
+    """One channel: what `_restore_mic`, the line level and `_restore_processing` write."""
+    label = ch.get("label") or ch.get("name")
+    if ch.get("kind") == "mic":
+        if not channels.is_mic_channel(ch.get("name")):
+            return
+        ck.same(f"{label} mic type", ch.get("mic_type"), now.get("mic_type"), channels.MIC_TYPE)
+        ck.same(f"{label} gain", ch.get("level_db"), now.get("level_db"), _db_words)
+        ck.same(f"{label} phantom power", ch.get("phantom"), now.get("phantom"))
+        ck.same(f"{label} polarity invert", ch.get("polarity"), now.get("polarity"))
+        ck.same(f"{label} instrument gain", ch.get("instrument_gain"), now.get("instrument_gain"))
+        fx, fx_now = ch.get("effects") or {}, now.get("effects") or {}
+        for eff in ("echo", "reverb"):
+            ck.same(f"{label} {eff}", fx.get(eff), fx_now.get(eff))
+        for group in ("echo_params", "reverb_params"):
+            for p, v in (fx.get(group) or {}).items():
+                ck.same(f"{label} {desk_labels.EFFECT_SPOKEN.get(p, p)}", v,
+                        (fx_now.get(group) or {}).get(p), _percent_words)
+    elif ch.get("name") in lines:
+        ck.same(f"{label} level", ch.get("level_db"), now.get("level_db"), _db_words)
+    ck.same(f"{label} advanced processing", ch.get("advanced"), now.get("advanced"))
+    ck.same(f"{label} processing", ch.get("processing_on"), now.get("processing_on"))
+    for mod, on in (ch.get("modules") or {}).items():
+        ck.same(f"{label} {desk_labels.MODULE_LABEL_BY_PROP.get(mod, mod).lower()}", on,
+                (now.get("modules") or {}).get(mod))
+    for prop, v in (ch.get("params") or {}).items():
+        if prop in channels.PRESET_FLOAT_PROPS:
+            ck.same(f"{label} {desk_labels.PROCESSING_SPOKEN.get(prop, prop).lower()}", v,
+                    (now.get("params") or {}).get(prop),
+                    lambda pos, prop=prop: desk_labels.processing_words(prop, pos))
+    ck.same(f"{label} preset name", ch.get("preset_index"), now.get("preset_index"))
+
+
+def _check_whole(ck, prof, routing, blob):
+    """What only SCOPE_EVERYTHING writes: MIDI, the monitor speaker level, the master and output
+    section, and the desk's own settings."""
+    dev = devices.get_active_device()
+    ck.same("MIDI control", prof.get("midi"),
+            rcp_read.keyed_value(blob, rcp_transfer.SYSTEM, "systemMidiControl"))
+    if "level_write" in dev.caps and dev.fader.level_faders:
+        ck.same("the monitor speaker level", routing.get("monitor_level"),
+                rcp_read.keyed_value(blob, rcp_transfer.OUTPUT, "outputMonLevel"), _percent_words)
+    if "output_write" in dev.caps:
+        now = _master_settings(blob)
+        words = {"multitrack": "multitrack recording", "processing_bypass": "raw multitrack",
+                 "recording_format": "the recording format", "usb_multitrack": "USB multitrack",
+                 "usb_expanded": "USB Expanded", "usb_processing_bypass": "raw USB multitrack",
+                 "monitor_auto_mute": "monitor auto-mute", "bt_auto_mute": "Bluetooth auto-mute",
+                 "compellor_on": "the Compellor", "compellor_threshold": "Compellor threshold",
+                 "compellor_attack": "Compellor attack", "compellor_release": "Compellor release",
+                 "compellor_gain": "Compellor gain", "delay_on": "output delay",
+                 "delay_seconds": "output delay time"}
+        named = {"multitrack": rcp_transfer.MULTITRACK_MODES,
+                 "usb_multitrack": rcp_transfer.MULTITRACK_MODES,
+                 "recording_format": rcp_transfer.RECORDING_FORMATS}
+        for key, what in words.items():
+            # The delay time is written only with the delay switch, and the USB halves together.
+            if key == "delay_seconds" and routing.get("delay_on") is None:
+                continue
+            if key == "usb_expanded" and routing.get("usb_multitrack") is None:
+                continue
+            ck.same(what, routing.get(key), now.get(key), named.get(key))
+        spec = dev.headphones
+        for i, saved in enumerate((routing.get("headphone_types") or [])[:len(spec.outputs)]):
+            have = now["headphone_types"]
+            if saved in spec.value_codes:
+                ck.same(f"{spec.outputs[i][1]} type", saved, have[i] if i < len(have) else None,
+                        spec.value_label)
+    if "unit_settings" in dev.caps:
+        _check_unit(ck, prof.get(UNIT_KEY) or {}, _unit_settings(blob))
+
+
+def _check_unit(ck, saved, now):
+    """The desk's own settings: what `_restore_unit` writes, named as the Device page names them."""
+    for prop, v in sorted(saved.items()):
+        if (prop not in rcp_transfer.UNIT_SETTING_SEL or prop in UNIT_NEVER_RESTORE
+                or not isinstance(v, (int, float))):
+            continue
+        spec = desk_labels.UNIT_SETTING_BY_PROP.get(prop)
+        if spec is not None:
+            ck.same(spec["label"], v, now.get(prop),
+                    lambda value, spec=spec: desk_labels.unit_setting_words(spec, value))
+        else:
+            ck.same(UNIT_OFF_PAGE_WORDS.get(prop, prop), v, now.get(prop),
+                    _percent_words if prop == "outputBTLevel" else None)
+
+
+# The unit settings a profile restores that the Device page does not show, so desk_labels has no
+# name for them.
+UNIT_OFF_PAGE_WORDS = {"outputBTLevel": "the Bluetooth output level",
+                       "systemDateTimeDaylightSavings": "daylight saving time",
+                       "systemDateTimezone": "the time zone"}
+
+
+def _percent_words(level) -> str:
+    """A 0 to 1 level as the pages say it."""
+    return f"{wording.percent(level)} percent"
+
+
+def _fader_level_words(raw) -> str:
+    """A faderLevel, 0 to FADER_LEVEL_MAX on the wire, as the Levels page says it."""
+    return desk_labels.channel_level_words(raw / rcp_transfer.FADER_LEVEL_MAX)
+
+
+def _db_words(db) -> str:
+    # "decibels", as desk_labels.processing_words says it, so one sentence uses one unit name.
+    return f"{_said(db)} decibels"
+
+
+def check_words(result: dict) -> str:
+    """The check as ONE sentence for someone listening: that everything matches, or how many
+    settings differ and the first few by name."""
+    checked, differ = result["checked"], result["differ"]
+    if not differ:
+        return f"Read the desk back: all {count(checked, 'setting')} checked match the profile."
+    named = differ[:CHECK_NAMED]
+    more = len(differ) - len(named)
+    verb = "differs" if len(differ) == 1 else "differ"
+    return (f"Read the desk back: {count(len(differ), 'setting')} of {checked} {verb}. "
+            + "; ".join(named) + (f"; and {more} more" if more else "") + ".")
+
+
+def restore_result(safe, res, checked=None, scope=SCOPE_EVERYTHING) -> dict:
+    """Format the user-facing message for a completed restore. `checked` is `check`'s result when
+    the desk was read back, and then its sentence replaces the advice to go and look."""
     applied, failed, errs = res["applied"], res["failed"], res["errs"]
-    msg = f"Restored profile {safe}: applied {applied} settings"
+    what = "profile" if scope == SCOPE_EVERYTHING else "the setup from"
+    msg = f"Restored {what} {safe}: applied {applied} settings"
     if failed:
         msg += f", {failed} could not be set ({'; '.join(errs)})"
     msg += "."
     if res.get("notes"):
         msg += " " + " ".join(res["notes"])
-    msg += " Open Channels, Processing or Routing to read them back and confirm."
+    msg += " " + (check_words(checked) if checked is not None else
+                  "Open Channels, Processing or Routing to read them back and confirm.")
     return {"ok": True, "applied": applied, "failed": failed, "message": msg}

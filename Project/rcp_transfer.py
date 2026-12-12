@@ -149,6 +149,7 @@ NETWORK = ("NETWORK", 0)         # wifi and Bluetooth
 OUTPUT = ("OUTPUT", 0)           # multitrack, auto-mutes, monitor level, listen mode
 MASTER = ("MASTERCHANNEL", 0)    # the master Compellor and output delay
 GUI = ("GUI", 0)                 # the display and button brightness, the selected pad bank
+DUCKER = ("DUCKER", 0)           # how far a Ducking pad lowers the other channels
 RECORDER = ("RECORDER", 0)
 RECORDINGS = ("RECORDINGS", 0)
 SHOWCONTROL = ("SHOWCONTROL", 0)
@@ -365,6 +366,36 @@ def set_cross_point_level(output_index: int, source_index: int, level: float,
                     cross_point_level_value(level))
 
 
+def _decimal(value: float) -> str:
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    return text if text not in ("", "-", "-0") else "0"
+
+
+def cross_point_offset_value(offset: float, anchor: float = 0.0) -> str:
+    """mixLevelWithAnchor's value for a LINKED cross-point's offset from its fader:
+    '<anchor + offset>|<anchor>'. The desk takes a level written to a linked cross-point as the
+    written level less the written anchor, added to the fader's position, and keeps the
+    cross-point linked, so any anchor sets the same offset wherever the fader is.
+
+    Pass the fader's position as `anchor` when it is known. The written value reaches the desk
+    model as sent, before the desk's echo, and '<offset>|0' sitting there reads as a level of
+    `offset` at a fader of 0, so a second step computed from it lands far from where it should."""
+    offset = max(-1.0, min(1.0, float(offset)))
+    anchor = max(0.0, min(1.0, float(anchor)))
+    return f"{_decimal(anchor + offset)}|{_decimal(anchor)}"
+
+
+def set_cross_point_offset(output_index: int, source_index: int, offset: float,
+                           anchor: float = 0.0, allow_inferred: bool = False) -> int:
+    """Set a LINKED cross-point's offset from its channel fader, -1..1 of the fader's travel, with
+    the fader's position as `anchor` when known (cross_point_offset_value). The output must be in
+    Custom mode and the cross-point linked; on an unlinked one the same write is an absolute level,
+    so link it first (set_cross_point_linked(..., True), which clears any offset)."""
+    _check_cross_point(output_index, source_index, allow_inferred)
+    return write_at(cross_point_key(output_index, source_index), "mixLevelWithAnchor", "str",
+                    cross_point_offset_value(offset, anchor))
+
+
 # --- FADER ASSIGNMENT (which channel sits on which fader) ---------------------
 # The fader layout IS the channelInputSource vector: position = fader (0-based), value = the source
 # CODE on that fader. The app reorders by writing channelInputSource on CHANNEL[fader index]; no
@@ -530,9 +561,9 @@ def set_headphone_type(value: int, output: int = 0) -> int:
 # read back and restore, with the model unchanged in length and occurrence counts. Several have no
 # control in the RODE app at all, which never makes a setting unwritable.
 
-# prop -> (block key, kind). `kind` picks the value block. Values are NOT range-checked here beyond
-# clamping a float to 0..1; the caller owns the value domain (it is UI copy as much as protocol) and
-# this table is just the address.
+# prop -> (block key, kind). `kind` picks the value block; "db" is a float in decibels. Values are
+# NOT range-checked here beyond clamping a 0..1 float; the caller owns the value domain (it is UI
+# copy as much as protocol) and this table is just the address.
 UNIT_SETTING_SEL = {
     # OUTPUT block - captured
     "outputPrefader": (OUTPUT, "bool"),          # False = After-fader Listen
@@ -569,6 +600,10 @@ UNIT_SETTING_SEL = {
     "disableAllHeadphoneOutputs": (SYSTEM, "bool"),
     "disableAllLineoutOutputs": (SYSTEM, "bool"),
     "disableAllPhysicalButtons": (SYSTEM, "bool"),
+    # DUCKER block: how far, in dB (negative), a Ducking pad lowers every channel but Mic 1 while
+    # Mic 1 has sound on it. Desk-wide, shared by every Ducking pad; the touchscreen has no control
+    # for it. Factory -9.
+    "duckerDepth": (DUCKER, "db"),
 }
 
 
@@ -586,6 +621,8 @@ def set_unit_setting(prop: str, value) -> int:
         return write_at(key, prop, "bool", bool(value))
     if kind == "float":
         return write_at(key, prop, "float", max(0.0, min(1.0, float(value))))
+    if kind == "db":
+        return write_at(key, prop, "float", float(value))
     return write_at(key, prop, "int", int(value))
 
 

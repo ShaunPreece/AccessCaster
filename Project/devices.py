@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+import channel_names
 import diagnostics
 import rcp_hid
 
@@ -784,11 +785,11 @@ PRO2_MATRIX_OUTPUTS = (
     {"index": 3, "key": "Headphone4", "label": "Headphone 4", "mixminus": False, "default_mode": 0},
     {"index": 4, "key": "Monitor", "label": "Monitor (speaker)", "mixminus": False, "default_mode": 0},
     {"index": 5, "key": "REC", "label": "Recording", "mixminus": False, "default_mode": 0},
-    {"index": 6, "key": "Bluetooth", "label": "Bluetooth", "mixminus": True, "default_mode": 1},
-    {"index": 7, "key": "USB1", "label": "USB 1 (Main Stereo)", "mixminus": True, "default_mode": 0},
-    {"index": 8, "key": "Chat", "label": "Chat", "mixminus": True, "default_mode": 1},
-    {"index": 9, "key": "USB2", "label": "USB 2 (Secondary)", "mixminus": True, "default_mode": 1},
-    {"index": 10, "key": "CallMe1", "label": "CallMe 1", "mixminus": True, "default_mode": 1},
+    {"index": 6, "key": "Bluetooth", "label": "Bluetooth output", "mixminus": True, "default_mode": 1},
+    {"index": 7, "key": "USB1", "label": "USB 1 output", "mixminus": True, "default_mode": 0},
+    {"index": 8, "key": "Chat", "label": "Chat output", "mixminus": True, "default_mode": 1},
+    {"index": 9, "key": "USB2", "label": "USB 2 output", "mixminus": True, "default_mode": 1},
+    {"index": 10, "key": "CallMe1", "label": "CallMe 1 output", "mixminus": True, "default_mode": 1},
 )
 
 # Duo: the Pro II's sources minus Mic 4, with source code 2 the HEADSET jack (Mic 3 on a Pro II).
@@ -803,11 +804,11 @@ DUO_MATRIX_OUTPUTS = (
     {"index": 1, "key": "Headphone2", "label": "Headphone 2", "mixminus": False, "default_mode": 0},
     {"index": 4, "key": "Monitor", "label": "Monitor (speaker)", "mixminus": False, "default_mode": 0},
     {"index": 5, "key": "REC", "label": "Recording", "mixminus": False, "default_mode": 0},
-    {"index": 6, "key": "Bluetooth", "label": "Bluetooth", "mixminus": True, "default_mode": 1},
-    {"index": 7, "key": "USB1", "label": "USB 1", "mixminus": True, "default_mode": 0},
-    {"index": 8, "key": "Chat", "label": "Chat", "mixminus": True, "default_mode": 1},
-    {"index": 9, "key": "USB2", "label": "USB 2", "mixminus": True, "default_mode": 1},
-    {"index": 10, "key": "CallMe1", "label": "CallMe 1", "mixminus": True, "default_mode": 1},
+    {"index": 6, "key": "Bluetooth", "label": "Bluetooth output", "mixminus": True, "default_mode": 1},
+    {"index": 7, "key": "USB1", "label": "USB 1 output", "mixminus": True, "default_mode": 0},
+    {"index": 8, "key": "Chat", "label": "Chat output", "mixminus": True, "default_mode": 1},
+    {"index": 9, "key": "USB2", "label": "USB 2 output", "mixminus": True, "default_mode": 1},
+    {"index": 10, "key": "CallMe1", "label": "CallMe 1 output", "mixminus": True, "default_mode": 1},
 )
 
 
@@ -1012,7 +1013,26 @@ def force_device(dev: Optional[DeviceModel]) -> Optional[DeviceModel]:
 
 
 def get_active_device() -> DeviceModel:
-    """The DeviceModel for the currently connected RODECaster control interface.
+    """The DeviceModel for the connected desk, with the names the user has given its channels in
+    every label (`channel_names.named`). Anything that shows or speaks a channel's name gets it
+    from here; `get_rode_device` is the same desk under RODE's names alone."""
+    dev, serial = _resolve_device()
+    return channel_names.named(dev, serial)
+
+
+def get_rode_device() -> DeviceModel:
+    """`get_active_device` without the user's channel names."""
+    return _resolve_device()[0]
+
+
+def active_serial() -> str:
+    """The connected desk's USB serial, or "" when no desk is connected or the device is pinned."""
+    return _resolve_device()[1]
+
+
+def _resolve_device() -> tuple:
+    """(DeviceModel, USB serial) for the currently connected RODECaster control interface. The
+    serial is "" when nothing is connected or a test has pinned the device.
 
     Resolves from the vendor control interface's product id, then from what a dump has told us
     about this SERIAL. Falls back to DEFAULT (Pro II) if nothing is connected or enumeration
@@ -1026,16 +1046,17 @@ def get_active_device() -> DeviceModel:
     is read. A known id still wins, because it is definitive and needs no dump.
     """
     if _FORCED_DEVICE is not None:
-        return _FORCED_DEVICE
+        return _FORCED_DEVICE, ""
     try:
         iface = rcp_hid.find_control_interface()
         if iface is not None:
+            serial = iface.serial_number or ""
             known = DEVICES.get(iface.product_id)
             if known is not None:
-                return known
+                return known, serial
             learned = _LEARNED.get(iface.serial_number)
             if learned is not None:
-                return learned
+                return learned, serial
     except Exception as exc:
         diagnostics.event("device.identify_failed", "taken as the default desk", error=str(exc))
-    return DEFAULT
+    return DEFAULT, ""

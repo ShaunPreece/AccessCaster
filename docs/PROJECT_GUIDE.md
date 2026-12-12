@@ -224,6 +224,17 @@ Say these plainly, because each one cost real hardware time to settle:
 - **A static IP.** `staticIpSet` accepts a write, but `ipAddress`, `subnetMask` and `gateway` are
   read-only REPORTS of what the interface currently has, so there is nothing to express the address
   you want with. A flag with no operands.
+- **Ducking timing.** `duckerDepth` is the ducker's only setting, in 1.7.7 and in RODE's 2.0.0
+  test firmware alike. How fast the other channels come back in a gap between words is fixed in the
+  engine, and Mic 1's noise-gate hold does not move it: the ducker listens before the gate (heard,
+  11th December 2026).
+- **Back Channel from the buttons.** Listen and Mute pressed together, tapped or held, change
+  `channelOutputMute`, `channelCueEnable` and the channel's `mixMute` cells, exactly as the two
+  buttons do one at a time, and nothing else in the whole model (a full-model diff, 11th December
+  2026). Only the Back Channel PAD sets `channelTalkbackEnable`.
+- **Check for Licence.** `sipLicenceCheck` written True stays True and moves nothing else on an
+  unlicensed desk, so it cannot be told apart from a stored flag.
+- **The weak power supply warning.** A touchscreen screen only; no property reports it.
 
 Each of these is filed as **PROVED INACTIVE** rather than "not built yet", which is a distinction
 worth keeping in your own notes: it tells the next person "tested and dead" instead of leaving them
@@ -311,12 +322,15 @@ Two rules do most of the work of keeping it honest:
 
 This is a blind user's app, and several of these are non-obvious enough to be worth copying:
 
-- **Any dropdown that changes the desk applies on Enter.** A closed `<select>` fires a change event
-  on every arrow press, and arrowing through a closed select is exactly how a screen reader user
-  reads one, so browsing a list would perform the action. A commit delay makes it worse, not
-  better: it fires precisely when you pause to listen. Escape or leaving puts the dropdown back and
-  says so. One rule for every such dropdown, so nobody has to know which kind they are in.
-  Dropdowns that only change what you are LOOKING at stay instant.
+- **A dropdown whose choice replaces something on the desk applies by its Confirm button.** A
+  closed list fires a change on every arrow press, and arrowing through it is exactly how a screen
+  reader user reads one, so a list that applied as it changed would perform every item browsed.
+  The button names what it does; Enter on the list does nothing, as Windows users expect on a page
+  with no default button. A dropdown for a value that replaces nothing (a pad's colour) writes the
+  newest value once the arrows stop. A state that is one thing or the other is a check box, which
+  changes one thing per press and so applies at once: Output mixes picks a source from a list and
+  gives its Mute and Link as check boxes, rather than a list of three states. Dropdowns that only
+  change what you are LOOKING at stay instant.
 - **One live region per page.** Two regions talking over each other means neither is heard.
 - **Tab strips rather than long pages**, with exactly one panel in the document at a time, so
   heading navigation and the tab order only ever contain what you are actually looking at.
@@ -1082,6 +1096,17 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   stereo links come back with it, chains follow as on a change by hand, and a source it refuses is
   named in the result. Nothing outside `devices.py` gates on the Standard-only `code_set` /
   `code_order`; `test_profiles.py` checks that.
+- **A RESTORE HAS A SCOPE (`profiles.SCOPES`).** Everything, or the setup alone: the layout, the
+  virtual fader levels and the channels, and none of MIDI, the master and output section, the
+  monitor speaker level, the output mixes, the desk's own settings or the pads. So a setup restore
+  never writes `outputMultiMode` and the desk's USB audio never re-enumerates under it. It cannot
+  be combined with the reset of a clean restore. `test_profiles` asserts the split write for write.
+- **A RESTORE ENDS BY READING THE DESK BACK (`profiles.check`)** and comparing it with the profile
+  over exactly what that scope writes, and the reply says how many settings differ and names the
+  first few. The count of writes sent proves nothing about what the desk holds. Mutes, the output
+  mix matrix and the pads are outside it, as they are outside the per-setting restore. Floats
+  within `CHECK_FLOAT_EPS` are the same setting: in simple mode the desk derives part of a chain
+  and lands a hair off what was written.
 - **CHOOSING A MIC VOICING ALSO REPLACES THE WHOLE PROCESSING CHAIN, and writing the old type back
   does NOT undo it.** Measured on a Pro II 31st August 2026: PodMic -> Dynamic moved 13 params
   (Depth, Sparkle, Punch, compressor threshold + gain, de-esser, gate threshold + range, all three EQ
@@ -1123,12 +1148,16 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   and the unlink that returns it can be days later.
 - **`take_chain` POPS.** A parked chain that stayed parked would be re-applied on the next return and
   overwrite whatever the user had since dialled in.
-- **A STEREO-LINKED PAIR IS A SOURCE CODE (4 / 5 / 6), so it must be NAMEABLE BUT NEVER ASSIGNABLE.**
-  `FaderSpec.all_labels` names it; `code_set` and `code_order` must not contain it. If a pair code
-  reached `code_set`, the UI would offer "Mic 1 + 2" as a drop target beside "Mic 1" and
-  `_tidy_fader_target` would gap-fill with it, so a mic would be both linked and on its own fader.
+- **A STEREO-LINKED PAIR IS A SOURCE CODE (4 / 5 / 6), so it must be NAMEABLE BUT NEVER IN THE STATIC
+  ASSIGNABLE SET.** `FaderSpec.all_labels` names it; `code_set` and `code_order` must not contain it,
+  or `_tidy_fader_target` would gap-fill with it, so a mic would be both linked and on its own fader.
   Asserted in `test_specs.py`. For the same reason the tidy asks `pair_swallowing` before deciding a
   mic has gone missing: a linked mic is not absent, it is inside the pair.
+- **WHAT A FADER MAY TAKE IS `faders.fader_choices(layout)`, FOR BOTH THE PAGE AND THE WRITE.** It
+  depends on the live layout: a pair already linked is offered in its lower mic's place, so it moves
+  like any channel, and its two mics are not offered while it is linked. An unlinked pair is never
+  offered, since putting it on a fader IS a link. The page lists it and `action_set_fader` refuses
+  anything outside it, so the two cannot disagree. Pinned by `test_chain.py`.
 - **A LINKED PAIR IS A CHANNEL OF ITS OWN, AND A MIC IS ADDRESSED BY CHANNEL NAME, NEVER BY NUMBER.**
   The desk plays a pair through INPUTSOURCE[pair code] and the strip it sits on; the two mics' own
   inputs and strips reach nothing while it is linked (ear-proven, RODECASTER_PROTOCOL 6.5). So
@@ -1209,8 +1238,9 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   position.** So an excluded cell always reads back "unlinked at some number", that number is inert,
   and it drifts as the faders move. `routing_schemes.capture` records nothing but `excluded` for
   such a cell; recording the level made a clean restore fail its own read-back.
-- **`linked` is inferred from level == anchor**, so it is unreliable for the moment right after an
-  unlink (the unlink makes them equal). Fine on a settled desk, wrong as a post-write read-back.
+- **For a source off a fader, `linked` is inferred from level == anchor**, so it is unreliable for
+  the moment right after an unlink (the unlink makes them equal). Fine on a settled desk, wrong as
+  a post-write read-back.
 - **A CROSS-POINT WHOSE CHANNEL IS OFF-FADER CANNOT BE SEEN TO RELINK, AND THAT IS PERMANENT.** The
   level is republished by the FADER, so with no fader carrying that channel the level and the
   anchor stay wherever they were parted and the inference reads unlinked for good. Measured on the
@@ -1239,15 +1269,24 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   **A channel the connected desk does not carry REFUSES** (`channels._channel_strip`); it never falls
   back to a fixed strip number. With a fallback, Mic 3 in a Pro II profile restored onto a Duo lands
   its chain on Duo strip 2, which holds Bluetooth. `test_duo_parity` asserts the refusal.
+- **THE USER'S CHANNEL NAMES ARE IN THE DEVICE MODEL ITSELF.** `devices.get_active_device` returns
+  the model with every label renamed (`channel_names.named`: "Windows (USB 1)", and the same key's
+  output "Windows output (USB 1)"), so nothing that names a channel asks for the names separately.
+  Keys and codes are never renamed. Never compare a label with a RODE string; take RODE's name
+  from `devices.get_rode_device`. Speech alone may drop the RODE half, through
+  `channel_names.spoken` in `change_words`; the window always shows both (`faders.channel_name`
+  passes `announced=False`). A profile carries them (`profiles.NAMES_KEY`), and both restore
+  scopes make its set the desk's whole set. Pinned by `test_channel_names.py`.
 - **NAME A SOURCE CODE FROM `FaderSpec.all_labels`, NEVER FROM THE ASSIGNABLE LIST.** A stereo-linked
   pair is its OWN source code (4, 5, 6) and can sit in the fader vector, but it is deliberately NOT
-  assignable, so the assignable-only map cannot name it. `code_label` was that map and is DELETED
+  in the static assignable set, so the assignable-only map cannot name it. `code_label` was that map and is DELETED
   (2nd September 2026) rather than fixed, because three of its four callers had the bug and the
   fourth was one link away from it: the announcer said "0 percent, Source 4" out loud for a linked
   Mic 1 + 2, which Shaun heard while the live caps suite was linking them. **Naming is the WIDE set
   (`all_labels`), writing is the NARROW one (`code_set_for` / `code_order_for`)** - and they must stay apart,
-  because a pair code in `assignable` would let the UI offer "Mic 1 + 2" as a drop target and let
-  `_tidy_fader_target` gap-fill with it. Pinned by `test_announcer.py`.
+  because a pair code in `assignable` would let the UI offer an unlinked "Mic 1 + 2" as a drop
+  target and let `_tidy_fader_target` gap-fill with it (a pair already linked is offered through
+  `fader_choices`). Pinned by `test_announcer.py`.
 - **`channelWirelessMute` IS IN THE CHANNEL BLOCK, PER STRIP, NOT IN THE INPUT TABLE.** It sits on
   exactly the nodes `channelOutputMute` and `channelCueEnable` sit on (`rcp_transfer.channel_key(strip)`, ten
   of them, read off a live tree 2nd September 2026), so it is written with
@@ -1341,12 +1380,19 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   pairing the desk's own UI cannot make.
 - **`inputInstrumentGain` IS a stored setting**, though: selecting Instrument sets it to 20 and
   switching away does not clear it.
-- **`mixLink` IS NOT PER-CROSS-POINT LINK STATE, and the direct test is the proof rather than the
-  counts.** Unlink an INCLUDED cross-point at a manual level and `mixLink` stays True (measured on
-  the Pro II: Headphone 1 x Mic 3 unlinked at 0.5, `mixLink` True throughout). What it actually
-  tracks is EXCLUSION: measured across all 390 cells it was False on exactly the 16 excluded ones
-  and True on every other, with no cell False and included. Keep the level-vs-anchor inference; it
-  is the only thing that reports a manual unlink.
+- **`mixLink` IS THE LINK STATE FOR A SOURCE ON A FADER, AND NOTHING FOR ONE OFF A FADER.** Off a
+  fader an unlink leaves `mixLink` True (Headphone 1 x Mic 3 unlinked at 0.5, Mic 3 on no fader,
+  `mixLink` True throughout). On a fader it follows the link: Game in USB 2, on a fader, read
+  `mixLink` False after an unlink and True after the relink, and a desk configured from RODE's app
+  held cells unlinked and included with `mixLink` False (Mic 1 in Bluetooth `'0.76|1'`, the SMART
+  pads in USB 1 `'0.700787|0.700787'`), a Pro II on fw 1.7.6, 10th December 2026.
+  `rcp_read.read_matrix_levels` therefore takes `mixLink` for a source on a fader and the
+  level-vs-anchor inference for one off a fader. **Level against anchor cannot decide on its own**:
+  a LINKED cross-point can sit at an OFFSET from its fader (RODE's "offset levels that are relative
+  to the main mix fader"), level != anchor and still following it (Music in Headphone 2
+  `'0.115718|0.11811'`, and after its fader moved `'0.225954|0.228346'`, the offset kept), and an
+  unlinked one can sit exactly at its old fader position. Read as unlinked, an offset loses its
+  link in any mix scheme captured from it.
   **The counts argument that used to stand here was not evidence** - "True on 383 of 390 while the
   inference says 114" looks damning until you look at the 221 the two disagree about, and every one
   of them is `'-1|0'`: a placeholder cell for a source slot the desk does not fill. The grid is 30
@@ -1459,8 +1505,9 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   all twenty properties, compared as float32, against `pad_records.expected_effect_object`, which
   reads the same `_EFFECTS` table the create writes. Never narrow it to the engines that are on: the
   object is the whole of what a rebuild would write, and a partial compare could leave a pad wrong
-  that a rebuild would have fixed. The pad must also rest disengaged with `padEffectTriggerMode` 1,
-  and the pool must be clean. `test_fx_skip_live` is the hardware proof (all six factory pads match;
+  that a rebuild would have fixed. The pad must also rest disengaged on the saved `padEffectInput`
+  and `padEffectTriggerMode` (Mic 1 and latching for a profile saved before they were kept), and
+  the pool must be clean. `test_fx_skip_live` is the hardware proof (all six factory pads match;
   a one-param edit is caught).
 - **Keep the pool clean, and remove each kind of orphan only its own way** (`SOUNDPADS.md`
   section 5). An ATTACHED orphan (effectsIdx stored last) goes by bare bind + clear; a delete by
@@ -1664,8 +1711,8 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
 - **RODE'S APP OPENING IS SPOKEN, AND NOTHING ELSE.** No dialog: a write is already safe (the
   faders are read before it) and what RODE's app changed is caught on return, so a warning would
   only be in the way. A background process cannot take the focus from the app in front, so the
-  app's own voice is the one channel heard whatever is in front; a tray notification
-  (`tray._notify`) has never been seen to arrive on this Windows 11 PC. **The desk is read once
+  app's own voice is the one channel heard whatever is in front; the app raises no tray
+  notifications at all. **The desk is read once
   more as RODE's app closes** (`rode_follow.follow`), still compared: a change made there
   just before it quit is otherwise never seen, since the window reads on return only while RODE's
   app is open.
@@ -1884,17 +1931,24 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   "2.62", and a build whose own version it cannot read never checks at all, silently.
   `test_selfupdate.py` parses `version.__version__`. A pre-release label puts the build on the beta
   track; the track is read off the version, never stored.
-- **CHECKING IS AUTOMATIC, INSTALLING NEVER IS.** An automatic check only ever raises a Windows
-  notification from the tray icon (`app_updates.notify`). Never the app's own voice: speech nobody
-  asked for talks over the screen reader.
-- **THE DESK'S FIRMWARE IS CHECKED ON THE SAME SCHEDULE** (`firmware_auto`, `app_updates.check_days`),
-  per desk, and only on a desk whose as-found question is settled, with no job running, not
-  recording and not in a call (`firmware.check_unasked`). A skipped check is not stamped; a made one
-  is, whatever it found. Each version is notified once per desk (`firmware_check_told`), and the
-  tray's `_notice` sends a click on that notification to Device > Hardware's install question
-  (`HardwarePage.ask_install`) rather than the app's update decision. A notification, never a
-  modal: the check runs unseen, often with the window closed, and a modal would take focus
-  mid-task.
+- **CHECKING IS AUTOMATIC, INSTALLING NEVER IS, AND THE CHECK IS AT START-UP ONLY**
+  (`app_updates._check_at_start`, one retry for a network not up yet at sign-in). Nothing checks
+  while the app sits in the tray; F12, the Updates page and the tray item check on request.
+- **WHAT A START-UP CHECK FINDS IS ASKED IN THE WINDOW, NEVER BY NOTIFICATION OR OVER ANOTHER
+  PROGRAM** (`MainFrame.ask_waiting`, pinned by `test_native_app_settings`): at once if the window
+  is in front, otherwise the next time it comes to the front; never over another dialog, and one
+  question each time, the app's update before the firmware. A tray notification is gone before a
+  screen reader user can reach it, and a dialog from a background app opens behind the program in
+  front, or takes a keystroke meant for it. The decision dialog's default is Later for that reason.
+- **THE DESK'S FIRMWARE IS CHECKED UNDER THE SAME SWITCH** (`firmware_auto`,
+  `app_updates.checks_at_start`): once per desk per run, soon after it connects, and only on a desk
+  whose as-found question is settled, with no job running, not recording and not in a call
+  (`firmware.check_unasked`). A skipped check is tried again at the next look. Each version is asked
+  once per desk (`firmware_check_told`), with Device > Hardware's install question
+  (`HardwarePage.ask_install`).
+- **THE FIRST LAUNCH AFTER AN UPDATE OPENS A DIALOG, NOT A SPOKEN LINE** (`update_dialogs.updated`):
+  the new version, then a request for support, landing on Support this project. A failed update is
+  spoken instead.
 - **THE DOWNLOAD IS TWO DIALOGS ON THE PAGE, NOT ONE**, handed over in one tick (`startUpdate`).
   The other apps carry the whole update in one dialog; on this page that would be a progress view
   revealed inside an open dialog, which a screen reader never reads (see Web UI below).
@@ -2126,16 +2180,19 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   through `range_words`, and so does the announcer's gain. A new slider with a unit (decibels,
   seconds, a count of a maximum) takes `real_unit=True`, or the setting silently skips it.
 - **THE OUTPUT MIXES PAGE RE-READS AFTER A MODE WRITE** (`routing_mixes.OutputMixesPage`): leaving
-  or entering Custom moves the output's cross-points on the desk, which it does not push. Its own
-  cross-point writes need nothing: the desk pushes back neither `mixDisabled` nor `outputMixMinus`
-  for them, but they reach the desk model as they are sent.
-  `mixLink`, which is pushed, is not the inclusion: it stays True for a source on no fader.
-- **ITS SOURCE SWITCHES ARE HIDDEN ON ANYTHING BUT A CUSTOM MIX.** Outside Custom the desk ignores
-  the cross-points it has stored, so the switches would describe a mix the output does not carry.
-- **A MONITOR MIX LEVEL WRITE MAKES ITS OUTPUT CUSTOM** (`output_mixes.action_set_monitor_level` writes
-  the mode first), which the desk does not push back; the write reaches the desk model, which is
-  enough. The per-output reset re-reads instead, since what its link requests do to the levels
-  comes back from no write of ours.
+  or entering Custom moves the output's cross-points on the desk, which it does not push. **So do
+  a source's Mute and Link switches** (`routing_mixes._SourceEditor`): each sends a link request, a
+  record rather than a property write, so what it does to `mixLink` and the level reaches the desk
+  model from no write of ours. A level write needs nothing: `mixLevelWithAnchor` reaches the desk
+  model as it is sent. `mixLink`, which is pushed, is not the inclusion: it stays True for a source
+  on no fader. It is in `desk_state._SHOWN`, so a link changed on the desk redraws the rows.
+- **ITS SOURCES ARE HIDDEN ON ANYTHING BUT A CUSTOM MIX.** Outside Custom the desk ignores the
+  cross-points it has stored, so they would describe a mix the output does not carry.
+- **ITS SOURCE LIST SAYS NOTHING THAT MOVES WITH A FADER** (`_SourceEditor._item`): a linked
+  source gives its offset, never its level, so a fader push does not rewrite the list under the
+  focus. The slider's writes go to the output and source it was moved for (`_moved`, set by a
+  handler bound after the Slider's own, which wx runs first), not the ones chosen when the write
+  leaves.
 - **A VIRTUAL FADER'S MUTE AND SOLO LIVE ON `levels["faders"]`, NOT ONLY ON A CHANNEL RECORD.** An
   empty fader or a stereo-linked pair has no channel record; `muted` None is an empty fader.
 - **A CONTROL THAT CANNOT ACT NOW REFUSES THROUGH ITS GUARD, AND IS NEVER DISABLED**
@@ -2362,10 +2419,9 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 - **A RESULT SPOKEN AS A DIALOG CLOSES WAITS FOR THE FOCUS TO LAND BACK.** Said before, the focus
   arriving on the page cuts it off (`shortcuts_page.ShortcutsPage._applied`,
   `pages.AFTER_FOCUS_MS`). A successful delete says nothing at all.
-- **THE AFTER-UPDATE REPORT IS TAKEN ONLY ONCE THE WINDOW IS ACTIVE, AND SAID `AFTER_FOCUS_MS`
-  LATER** (`UpdatesPage.take_report`). Said while the window is still coming to the front, the
-  screen reader drops it; and taking it cancels the 30 s notification that says it otherwise, so
-  it must not be taken before it can be heard.
+- **THE AFTER-UPDATE REPORT IS TAKEN ONLY ONCE THE WINDOW IS ACTIVE** (`UpdatesPage.take_report`).
+  Shown or said while the window is still coming to the front, the screen reader drops it. A failed
+  update's line is said `AFTER_FOCUS_MS` later; one that took opens its dialog.
 - **ONE CHORD FOR EVERY SHORTCUT** (`HotkeyManager._mods`, saved as `hotkeys.mods`). A shortcut has
   no modifiers of its own choosing: `set_mods` moves them all, and a later duplicate is switched off.
 - **A DIALOG OPENS ONTO ITS FIRST CONTROL, not its heading, and carries no intro paragraph.** The
@@ -2618,6 +2674,11 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   both an export and a delete while uids renumber around it. Key on that, resolve to a uid at the
   moment of the write. Corollary for the UI: backups of one state differ ONLY by that index, so an
   option list showing names alone reads as several identical lines.
+  **But the counter is the DRIVE's** (measured 12th December 2026: a new drive's first export was
+  index 0 again). A profile's record of its show is kept across drives, so it pairs only when the
+  index AND the export's `showLastModification` stamp both match (`shows.find_copy`, pinned by
+  `test_backups`); on the index alone an old backup claims a new export, and deleting it deletes
+  that export.
 - **SHOWS come back NEWEST FIRST, unlike the recordings list.** `recorder.read_recordings` reverses
   the stream because RECORDINGS are oldest first; copying that into `shows.read_shows` put the
   oldest at the top labelled "the newest". Sort on the snapshot index, never on stream order.
@@ -3310,8 +3371,9 @@ shared one; a new copy is how they drifted apart the first time.
 - **A CHANGE IS A VALUE DIFFERENT FROM `push.was`, never a push alone.** The desk re-pushes values
   it already had, and this app's own writes reach the desk model before the desk echoes them, so
   the echo arrives with `was` equal to the value and is not spoken over the window's own reply.
-- **AN UNLINKED CROSS-POINT IS A SEND, NOT ITS FADER.** `mixLevelWithAnchor` with level and anchor
-  equal follows the fader; unequal, it is that source's level in that one output. Read as a fader,
+- **AN UNLINKED CROSS-POINT IS A SEND, NOT ITS FADER.** A linked cross-point follows the fader, its
+  anchor being the fader's level whatever offset it carries; an unlinked one is that source's level
+  in that one output. Read as a fader,
   a send of Mic 3 to Headphone 4 is announced as Mic 3's own level.
 - **A FADER'S SOURCE CHANGING PUSHES THE LEVELS OF THE NEW LAYOUT**, which read as movements ("100
   percent, Bluetooth", "0 percent, Bluetooth"). For `_LAYOUT_QUIET_S` after `channelInputSource`

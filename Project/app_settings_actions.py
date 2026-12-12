@@ -14,6 +14,7 @@ import announcer
 import app_settings
 import autostart  # the HKCU Run entry, shared with installer.iss
 import callme
+import channel_names
 import clip_warning
 import desk_labels
 import diagnostics
@@ -31,6 +32,7 @@ def read_announce() -> dict:
     return {"ok": True, "on": speech.enabled.is_set(), "levels": announcer.levels_on,
             "mute_tones": announcer.mute_tones, "record_feedback": announcer.record_feedback,
             "remember": announcer.remember,
+            "custom_names_only": channel_names.only_custom,
             "volume": speech.volume,
             "voice": speech.chosen_voice, "output": speech.chosen_output,
             "voices": lists["voices"], "outputs": lists["outputs"],
@@ -48,6 +50,7 @@ def apply_settings(changes: dict) -> None:
     """Push saved or restored choices into the module state that reads them."""
     if changes.get("value_speech") in desk_labels.VALUE_SPEECH:
         desk_labels.value_speech = changes["value_speech"]
+    channel_names.apply_settings(changes)
 
 
 def action_set_value_speech(mode: str) -> dict:

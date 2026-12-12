@@ -257,11 +257,21 @@ def handle_push(push, st: dict) -> None:
         # A LINKED cross-point follows its fader, so a fader is moving: one phrase per gesture,
         # not per push, held until flush_pending speaks it once the pushes stop. The MIX node gives
         # the source, and the matrix row IS the source code. An UNLINKED one is a send level of
-        # its own, worded with the other changes.
+        # its own, worded with the other changes. Linked is the cross-point's mixLink as the desk
+        # model holds it, for a source on a fader (`rcp_read.read_matrix_levels` says why only
+        # there), and the fader's level is the anchor, since a linked cross-point may sit at an
+        # offset from it.
         cell = rcp_transfer.cross_point_of(node)
-        level = rcp_read.decode_level_cell(val)
-        if cell is None or level["level"] is None:
+        if cell is None:
             return
+        link = desk_model.value(node, "mixLink")
+        if cell[1] not in (desk_model.strip_vector() or ()):
+            link = None             # off a fader, mixLink does not follow the link
+        level = rcp_read.decode_level_cell(val, link)
+        if level["level"] is None:
+            return
+        if level["linked"] and level["anchor"] is not None:
+            level["level"] = level["anchor"]
         if not level["linked"] or _gathering:
             _note_change(st, push)
             return
@@ -538,7 +548,8 @@ def _moved_phrase(kind: str, source: int, level: float, short: bool = False) -> 
     name = ("Monitor" if kind == "monitor"
             else f"Headphone {source + 1}" if kind == "headphone"
             else change_words.source_name(source))
-    return change_words.level_words(name, level, name_first=False, say_percent=not short)
+    return change_words.level_words(name, level, name_first=False, say_percent=not short,
+                                    channel=kind not in ("monitor", "headphone"))
 
 
 def _fader_label(fader_idx: int) -> str:
@@ -567,7 +578,7 @@ def _ring_phrase(entry: tuple) -> str:
     lvl = encoder_ring.level(entry)
     if lvl is None:
         return name
-    return change_words.level_words(name, lvl, name_first=True)
+    return change_words.level_words(name, lvl, name_first=True, channel=kind == "fader")
 
 
 def _note_level(st: dict, kind: str, source: int, level: float) -> None:

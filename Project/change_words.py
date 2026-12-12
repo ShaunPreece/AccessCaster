@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import NamedTuple, Optional
 
+import channel_names
 import channels
 import desk_labels
 import desk_model
@@ -54,21 +55,24 @@ def _unnamed(kind: str, number: int, exc: Exception) -> None:
     diagnostics.event("change_words.unnamed", f"{kind} {number}", error=f"{exc}")
 
 
-def source_name(code: int, spec=None) -> str:
+def source_name(code: int, spec=None, announced: bool = True) -> str:
     """A matrix SOURCE code as it is spoken, e.g. 'Mic 1', named by `spec` (a FaderSpec, the
     connected desk's by default). Every reply and announcement that names a source comes here.
+    `announced` False gives the window's full label, which keeps RODE's name beside a custom one
+    whatever the announcer is set to (`channel_names.spoken`).
 
     `labels_for`, NOT `code_label`: a fader can HOLD a stereo-linked pair (codes 4, 5, 6) even
     though a pair is never something you assign, and code_label covers only the assignable set, so
     a linked Mic 1 + 2 would be announced as "Source 4"."""
+    say = channel_names.spoken if announced else str
     try:
         dev = devices.get_active_device()
         label = (spec or dev.fader).labels_for(channels.usb_expanded()).get(code)
         if label:
-            return label
+            return say(label)
         for s in dev.matrix.sources_for(True):
             if s.get("index") == code:
-                return s.get("label") or f"Source {code}"
+                return say(s.get("label") or f"Source {code}")
     except Exception as exc:
         _unnamed("source", code, exc)
     return f"Source {code}"
@@ -86,7 +90,7 @@ def strip_name(strip: int) -> str:
             label = devices.get_active_device().fader.labels_for(
                 channels.usb_expanded()).get(vec[strip])
             if label:
-                return label
+                return channel_names.spoken(label)
     except Exception as exc:
         _unnamed("strip", strip, exc)
     return f"Channel {strip + 1}"
@@ -97,7 +101,7 @@ def output_name(index: int) -> str:
     try:
         for out in devices.get_active_device().matrix.outputs:
             if out["index"] == index:
-                return out["label"]
+                return channel_names.spoken(out["label"])
     except Exception as exc:
         _unnamed("output", index, exc)
     return f"Output {index + 1}"
@@ -118,14 +122,14 @@ def gain_name(key, is_mic: bool):
     if is_mic:
         if entry.get("kind") != "mic":
             return None
-        return f"{entry.get('label') or entry.get('name')} gain"
+        return f"{channel_names.spoken(entry.get('label') or entry.get('name'))} gain"
     if entry.get("kind") != "line":
         return None
     # RESOLVED from the wide set above, NAMED from the current mode: the entry that an address
     # matches is fixed, what it is called is not.
     label = (dev.fader.labels_for(channels.usb_expanded()).get(entry.get("source_code"))
              or entry.get("label") or entry.get("name"))
-    return f"{label} input level"
+    return f"{channel_names.spoken(label)} input level"
 
 
 def _input_name(key) -> Optional[str]:
@@ -142,13 +146,21 @@ def _input_name(key) -> Optional[str]:
 
 # ---- words -----------------------------------------------------------------------------------
 
-def level_words(name: str, level: float, *, name_first: bool, say_percent: bool = True) -> str:
+def level_words(name: str, level: float, *, name_first: bool, say_percent: bool = True,
+                channel: bool = False) -> str:
     """THE one place a level is turned into words.
 
     A LEVEL MOVED -> number first: "USB 2 (Main Stereo)" takes about a second, and each new update
     cuts off the phrase before it, so a name first means the number never arrives until the
     movement stops. SOMETHING WAS SELECTED -> name first: nothing has moved yet, and the question is
-    what you have got. `say_percent` is dropped during a run of updates, where the unit is obvious."""
+    what you have got. `say_percent` is dropped during a run of updates, where the unit is obvious.
+    A `channel` level is worded by desk_labels.channel_level_words: unity, decibels or percent, as
+    the speech setting chooses."""
+    if channel:
+        words = desk_labels.channel_level_words(level)
+        if not say_percent and words.endswith(" percent"):
+            words = words[:-len(" percent")]
+        return f"{name} {words}" if name_first else f"{words}, {name}"
     pct = wording.percent(level)
     if name_first:
         return f"{name} {pct} percent" if say_percent else f"{name} {pct}"
@@ -246,13 +258,15 @@ def describe(name: str, value, kind: str, key, was) -> Optional[Change]:
         level, linked = now
         if linked:
             # A linked cross-point follows the fader: the change is the fader's own level.
-            return Change(("level", src), level_words(source_name(src), level, name_first=False),
+            return Change(("level", src), level_words(source_name(src), level, name_first=False,
+                                                      channel=True),
                           source=src)
         if (before is not None and not before[1]
                 and wording.percent(before[0]) == wording.percent(level)):
             return None          # only the fader under it moved
         return Change(("send", out, src), level_words(
-            f"{source_name(src)} in {output_name(out)}", level, name_first=False), source=src)
+            f"{source_name(src)} in {output_name(out)}", level, name_first=False, channel=True),
+            source=src)
     if name == "mixDisabled":
         cell = rcp_transfer.cross_point_of(key)
         if cell is None:
