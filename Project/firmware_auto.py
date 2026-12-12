@@ -1,5 +1,6 @@
-"""AccessCaster - the desk's firmware check, made automatically: on the schedule AccessCaster keeps
-for its own updates (`app_updates.check_days`), and soon after a desk connects whose check is due.
+"""AccessCaster - the desk's firmware check, made automatically: once for each desk each time the
+app runs, soon after the desk connects, when AccessCaster checks for its own updates at start-up
+(`app_updates.checks_at_start`).
 
 ASKING, NEVER INSTALLING. A check is the touchscreen's Check for Update (`firmware.check_unasked`):
 one request, answered within a second, that changes nothing unless RODE has something newer, when
@@ -10,8 +11,10 @@ backup has to record the desk before this app changes anything, so a desk met fo
 is left alone until its offer has been taken or declined. Nor is anything written while a job is
 running, or while the desk is recording or in a call.
 
-WHO IS TOLD. A version found raises a Windows notification (`notify`, installed by `tray.py`),
-once per version per desk; every other outcome is only logged, as with the app's own check.
+WHO IS TOLD. A version found is asked in the window, with Device > Hardware's install question, as
+the app's own update is (`app_updates`): at once if the window is in front, otherwise the next time
+it comes to the front (`ask_in_window`, installed by `tray.py`). Once per version per desk; every
+other outcome is only logged.
 
 Installed copies only (`ALLOWED`): a DevTools run starts the service too, and must not write to a
 desk unasked. The desk simulator sets it, since every write there reaches a simulated desk.
@@ -29,28 +32,28 @@ import devices
 import diagnostics
 import firmware
 import settings_file
-from selfupdate import interval
 
-# settings.json keys, each {USB serial: value}, so every desk keeps its own.
-_LAST_KEY = "firmware_check_last"       # when its check was last made, epoch seconds
-_TOLD_KEY = "firmware_check_told"       # the version its last notification named
+# settings.json key, {USB serial: the firmware version that desk was last asked about}.
+_TOLD_KEY = "firmware_check_told"
 
-# How long after start-up or a desk connecting before a check: the reconnect's own reads and the
-# as-found offer come first, and an update can wait a minute.
+# How long after a desk connecting before its check: the reconnect's own reads and the as-found
+# offer come first, and an update can wait a minute.
 SETTLE_S = 60
-# How often the schedule is looked at while the app runs; a desk connecting looks at once.
-POLL_S = 3600
-
-NOTIFICATION_TITLE = "RODECaster firmware"
+# How often a desk not yet checked this run is looked at again: one whose as-found question was
+# still open, or that was busy recording or in a call.
+POLL_S = 600
 
 ALLOWED = bool(getattr(sys, "frozen", False))
 
-# Installed by tray.py: `notify(text)` raises a Windows notification that opens Device > Hardware's
-# install question when chosen. None in a DevTools run, where the notice is only logged.
-notify = None
+# Installed by tray.py: asks a waiting question at once if the window is in front, and otherwise
+# leaves it for the next time it is. None in a DevTools run, where a found version is only logged.
+ask_in_window = None
 
+_lock = threading.Lock()
 _wake = threading.Event()
 _started = False
+_checked = set()        # the serials checked since the app started
+_ask = False            # a found version is waiting to be asked in the window
 
 
 def start() -> None:
@@ -80,22 +83,19 @@ def _per_desk(key: str) -> dict:
 
 
 def check_if_due() -> dict | None:
-    """Check the connected desk if it is due and nothing stands in the way. The check's reply, or
-    None when none was made."""
+    """Check the connected desk if it has not been checked since the app started and nothing
+    stands in the way. The check's reply, or None when none was made."""
     serial = desk_live.serial()
-    if not baseline.settled(serial, devices.get_active_device().product_id):
+    if not app_updates.checks_at_start() or serial in _checked:
         return None
-    if not interval.is_due(app_updates.check_days(), _per_desk(_LAST_KEY).get(serial),
-                           time.time()):
+    if not baseline.settled(serial, devices.get_active_device().product_id):
         return None
     reply = firmware.check_unasked(serial)
     if reply.get("skipped"):
-        # Not stamped, so the next look tries again.
+        # Not counted as checked, so the next look tries again.
         diagnostics.event("firmware.auto_skipped", reply["skipped"])
         return reply
-    # Stamped whatever the answer, as the app's own check is: a desk offline every day would
-    # otherwise be asked every hour.
-    settings_file.update(**{_LAST_KEY: {**_per_desk(_LAST_KEY), serial: time.time()}})
+    _checked.add(serial)
     update = reply.get("firmware_update") or {}
     diagnostics.event("firmware.auto_checked", reply.get("message") or "",
                       available=bool(update.get("available")))
@@ -105,19 +105,23 @@ def check_if_due() -> dict | None:
 
 
 def _tell(serial: str, version: str) -> None:
-    """Notify once per version per desk: the desk goes on offering an update it has not installed,
-    and hearing about it every day would be a nag."""
+    """Ask once per version per desk: the desk goes on offering an update it has not installed,
+    and being asked on every start would be a nag. Device > Hardware still offers it."""
+    global _ask
     told = _per_desk(_TOLD_KEY)
     if told.get(serial) == version:
         return
     settings_file.update(**{_TOLD_KEY: {**told, serial: version}})
-    desk = devices.get_active_device().name
-    what = f"Firmware {version}" if version else "A firmware update"
-    text = (f"{what} is available for your {desk}. Install it from AccessCaster's Device page, "
-            f"under Hardware.")
-    diagnostics.event("firmware.auto_notice", text)
-    if notify is not None:
-        try:
-            notify(text)
-        except Exception as exc:
-            diagnostics.event("firmware.auto_notice_failed", f"{exc}")
+    diagnostics.event("firmware.auto_found", version or "a version with no number")
+    with _lock:
+        _ask = True
+    if ask_in_window is not None:
+        ask_in_window()
+
+
+def take_ask() -> bool:
+    """True once per found version; the window asks as it comes to the front."""
+    global _ask
+    with _lock:
+        asked, _ask = _ask, False
+    return asked

@@ -16,10 +16,10 @@ without anything of ours having to describe it. The menu offers:
   - Check for updates    or "Install update to version X" once one is waiting (app_updates.py)
   - Quit                 stop the service and exit
 
-The icon is also how the automatic checks reach somebody who is not looking at the window: a new
-version of the app, or of the desk's firmware, is announced as a WINDOWS NOTIFICATION from it
-(`_notify`), which a screen reader reads without the focus moving and without the app's own voice
-talking over it.
+A new version of the app, or of the desk's firmware, found by the start-up check is asked in the
+window, never by a notification: at once if the window is in front, otherwise the next time it
+comes to the front (`_ask_waiting`). A notification is gone before a screen reader user can reach
+it, and a dialog opened over another program stays behind it.
 
 Accessibility: the icon registers as NOTIFYICON_VERSION_4 so the shell delivers proper keyboard
 selection (NIN_KEYSELECT) and context-menu (WM_CONTEXTMENU) notifications, i.e. the whole thing
@@ -90,13 +90,6 @@ _exit = os._exit
 # Shell notification-icon constants not all exposed by win32con.
 NIN_SELECT = win32con.WM_USER + 0        # left-click / Space on the selected icon
 NIN_KEYSELECT = win32con.WM_USER + 1     # Enter on the selected icon
-NIN_BALLOONUSERCLICK = win32con.WM_USER + 5   # the user chose our notification
-NIIF_INFO = 0x01
-# A notification raised in the user's first hour after signing in to a new machine waits, as
-# Windows asks of every app.
-NIIF_RESPECT_QUIET_TIME = 0x80
-# The shell refuses a notification body longer than this, in characters.
-_NOTIFY_MAX = 255
 NOTIFYICON_VERSION_4 = 4
 _TRAY_ICON_ID = 1
 
@@ -150,12 +143,10 @@ class TrayApp:
         self._ended = False               # `_end_now` has run
         self._window_gone = False         # quit has closed the window and its dialogs
         self._last_open = float("-inf")
-        self._notice = "app"              # what the last notification was about: app or firmware
         self._create_window()
         self._add_icon()
-        app_updates.notify = self._notify
-        firmware_auto.notify = lambda text: self._notify(text, firmware_auto.NOTIFICATION_TITLE,
-                                                          "firmware")
+        app_updates.ask_in_window = firmware_auto.ask_in_window = (
+            lambda: wx.CallAfter(self._ask_waiting))
         rode_app.on_seen = self._rode_app_seen
         app_updates.open_window = lambda: win32gui.PostMessage(self.hwnd, WM_OPEN_WINDOW, 0, 0)
         app_window.show = self._show_from_any_thread
@@ -205,14 +196,19 @@ class TrayApp:
         return self.frame.GetHandle()
 
     def open_window(self) -> None:
-        """Show and raise the window, on this thread, then open an update decision the tray asked
-        for (`app_updates.request_decision`)."""
+        """Show and raise the window, on this thread, then ask whatever is waiting
+        (`_ask_waiting`)."""
         hwnd = self._show_window()
         if not hwnd:
             return
         app_window.raise_window(_to_raise(hwnd))
-        if not self._starting and app_updates.take_request():
-            self.frame.check_updates()
+        self._ask_waiting()
+
+    def _ask_waiting(self) -> None:
+        """Ask a found update now if the window is in front; the window asks the next time it comes
+        to the front otherwise (`MainFrame.ask_waiting`)."""
+        if self.frame and not self._starting and self.frame.IsActive():
+            self.frame.ask_waiting()
 
     def _show_from_any_thread(self) -> bool | None:
         """`app_window.show`. The Open AccessCaster shortcut calls this on the hotkey thread,
@@ -301,17 +297,6 @@ class TrayApp:
         event = win32api.LOWORD(lparam)
         if event in (win32con.WM_CONTEXTMENU, win32con.WM_RBUTTONUP):
             self._show_menu()
-        elif event == NIN_BALLOONUSERCLICK:
-            # Choosing either notice is asking for its decision: the firmware's install question,
-            # or the app's update. With no app update waiting it shows the window.
-            if self._notice == "firmware":
-                self.open_window()
-                if self.frame is not None and not self._starting:
-                    self.frame.install_firmware()
-            elif app_updates.held_version() is not None:
-                app_updates.request_decision()
-            else:
-                self.open_window()
         elif event in _OPEN_EVENTS:
             # WM_LBUTTONUP is the only event the Windows 11 hidden-icons overflow sends, for a
             # click, Enter, a screen reader or UIA Invoke alike: it never sends NIN_SELECT. On the
@@ -355,12 +340,7 @@ class TrayApp:
         elif cmd == ID_LOG:
             self._open_log()
         elif cmd == ID_UPDATE:
-            # A version already waiting goes straight to the decision in the window. Otherwise the
-            # check runs on its own thread and answers in a notification, or opens the decision.
-            if app_updates.held_version() is not None:
-                app_updates.request_decision()
-            else:
-                app_updates.check_from_tray()
+            app_updates.request_decision()
         elif cmd == ID_QUIT:
             self._request_quit()
         return 0
@@ -381,19 +361,6 @@ class TrayApp:
             subprocess.Popen(["explorer.exe", diagnostics.folder()])
             return
         subprocess.Popen(["notepad.exe", path])
-
-    def _notify(self, text: str, title: str = update_phrases.NOTIFICATION_TITLE,
-                notice: str = "app") -> None:
-        """Raise a Windows notification from the tray icon; `notice` is what choosing it opens.
-        Called from any thread: Shell_NotifyIcon posts to the shell and does not need this
-        window's thread. The icon shows one notification at a time, so the last one raised is the
-        one a click answers."""
-        if len(text) > _NOTIFY_MAX:
-            text = text[:_NOTIFY_MAX - 1].rsplit(" ", 1)[0]
-        self._notice = notice
-        nid = (self.hwnd, _TRAY_ICON_ID, win32gui.NIF_INFO, 0, 0, "", text, 10000,
-               title, NIIF_INFO | NIIF_RESPECT_QUIET_TIME)
-        win32gui.Shell_NotifyIcon(win32gui.NIM_MODIFY, nid)
 
     def _rode_app_seen(self) -> None:
         """RODE's app has opened (`rode_app.on_seen`, on its watcher's thread): said in the app's

@@ -364,7 +364,7 @@ Use the SMART pad keys adds a set along the number row: 1 to 8 play the pads of 
 Start AccessCaster when you sign in to Windows starts it in the tray, so your shortcuts work from the moment you sign in. Keep running in the system tray when the window is closed is on to begin with; switch it off and closing the window quits the app. Save this app's settings to a file keeps your shortcuts, announcement choices and CallMe contacts in one small file, to restore later or copy to another computer.
 
 * Updates
-AccessCaster looks for a newer version of itself once a day, or as often as you set, and never installs one without asking. Press F12, or use the tray menu, to hear what changed, then Install now, Skip this version or Later. Installing closes AccessCaster for a moment and starts it again on the new version. It only contacts updates.slightperception.com, and refuses any version that is not signed as ours. On the same schedule, AccessCaster asks a connected desk whether RODE has newer firmware, and if it has, a Windows notification tells you, once for each version. Choosing the notification opens Device, Hardware and asks whether to install it, as Install firmware there does. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
+AccessCaster looks for a newer version of itself each time it starts, and never installs one without asking. If it finds one, it asks you in its window: straight away if the window is open, otherwise the next time you open it. You hear what changed, then choose Install now, Skip this version or Later. To look at any other time, press F12, or choose Check for updates from the tray menu. Installing closes AccessCaster for a moment and starts it again on the new version. To stop it looking at start-up, turn off Check for updates when AccessCaster starts; F12 still works. It only contacts updates.slightperception.com, and refuses any version that is not signed as ours. Each time AccessCaster starts, it also asks a connected desk whether RODE has newer firmware. If there is, it asks whether to install it, once for each version, as Install firmware on Device, Hardware does. Nothing is installed without asking, and a desk is not asked until it has been offered its as-found backup.
 
 # Troubleshooting
 
@@ -427,8 +427,8 @@ AccessCaster notices when RODE's app is open. While it is, AccessCaster reads al
 
 # Support this project
 
-AccessCaster is free, and it always will be. I built it because I needed it: the desk is superb and almost none of it was reachable with a screen reader.
+I built AccessCaster because I needed it: the desk is superb, and almost none of it was reachable with a screen reader. I build it in my own time, and every update takes many hours of building and testing on real hardware.
 
-If it has been useful to you, and you would like to help me keep working on it and on other accessible projects, there is a page for that on my website, Slight Perception. There is no obligation at all, nothing is held back behind it, and nothing in the app changes either way.
+If it has been useful to you and you're able to support that work, there is a page for it on my website, Slight Perception. There is no obligation at all, nothing is held back behind it, and nothing in the app changes either way.
 
 Shaun.

@@ -44,7 +44,8 @@ PORTABLE = (
     "callme_contacts",
     "callme_auto_extend",
     "callme_ringtone",
-    "app_update_days",
+    "app_update_at_start",
+    "app_update_days",             # the schedule an older file carries in its place
     "keep_in_tray",
 )
 
@@ -78,7 +79,7 @@ EXCLUDED = {
     "app_update_installing": "it is this copy's record of an update in progress",
     # PER-DESK FIRMWARE CHECK STATE (firmware_auto.py), filed under each desk's serial.
     "firmware_check_last": "it is when each desk on this computer last checked for firmware",
-    "firmware_check_told": "it names the firmware each desk on this computer was last told about",
+    "firmware_check_told": "it names the firmware each desk on this computer was last asked about",
 }
 
 # Every settings key this module has an opinion about. A key in settings.json that is in NONE of

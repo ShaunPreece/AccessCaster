@@ -1708,8 +1708,8 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
 - **RODE'S APP OPENING IS SPOKEN, AND NOTHING ELSE.** No dialog: a write is already safe (the
   faders are read before it) and what RODE's app changed is caught on return, so a warning would
   only be in the way. A background process cannot take the focus from the app in front, so the
-  app's own voice is the one channel heard whatever is in front; a tray notification
-  (`tray._notify`) has never been seen to arrive on this Windows 11 PC. **The desk is read once
+  app's own voice is the one channel heard whatever is in front; the app raises no tray
+  notifications at all. **The desk is read once
   more as RODE's app closes** (`rode_follow.follow`), still compared: a change made there
   just before it quit is otherwise never seen, since the window reads on return only while RODE's
   app is open.
@@ -1928,17 +1928,24 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   "2.62", and a build whose own version it cannot read never checks at all, silently.
   `test_selfupdate.py` parses `version.__version__`. A pre-release label puts the build on the beta
   track; the track is read off the version, never stored.
-- **CHECKING IS AUTOMATIC, INSTALLING NEVER IS.** An automatic check only ever raises a Windows
-  notification from the tray icon (`app_updates.notify`). Never the app's own voice: speech nobody
-  asked for talks over the screen reader.
-- **THE DESK'S FIRMWARE IS CHECKED ON THE SAME SCHEDULE** (`firmware_auto`, `app_updates.check_days`),
-  per desk, and only on a desk whose as-found question is settled, with no job running, not
-  recording and not in a call (`firmware.check_unasked`). A skipped check is not stamped; a made one
-  is, whatever it found. Each version is notified once per desk (`firmware_check_told`), and the
-  tray's `_notice` sends a click on that notification to Device > Hardware's install question
-  (`HardwarePage.ask_install`) rather than the app's update decision. A notification, never a
-  modal: the check runs unseen, often with the window closed, and a modal would take focus
-  mid-task.
+- **CHECKING IS AUTOMATIC, INSTALLING NEVER IS, AND THE CHECK IS AT START-UP ONLY**
+  (`app_updates._check_at_start`, one retry for a network not up yet at sign-in). Nothing checks
+  while the app sits in the tray; F12, the Updates page and the tray item check on request.
+- **WHAT A START-UP CHECK FINDS IS ASKED IN THE WINDOW, NEVER BY NOTIFICATION OR OVER ANOTHER
+  PROGRAM** (`MainFrame.ask_waiting`, pinned by `test_native_app_settings`): at once if the window
+  is in front, otherwise the next time it comes to the front; never over another dialog, and one
+  question each time, the app's update before the firmware. A tray notification is gone before a
+  screen reader user can reach it, and a dialog from a background app opens behind the program in
+  front, or takes a keystroke meant for it. The decision dialog's default is Later for that reason.
+- **THE DESK'S FIRMWARE IS CHECKED UNDER THE SAME SWITCH** (`firmware_auto`,
+  `app_updates.checks_at_start`): once per desk per run, soon after it connects, and only on a desk
+  whose as-found question is settled, with no job running, not recording and not in a call
+  (`firmware.check_unasked`). A skipped check is tried again at the next look. Each version is asked
+  once per desk (`firmware_check_told`), with Device > Hardware's install question
+  (`HardwarePage.ask_install`).
+- **THE FIRST LAUNCH AFTER AN UPDATE OPENS A DIALOG, NOT A SPOKEN LINE** (`update_dialogs.updated`):
+  the new version, then a request for support, landing on Support this project. A failed update is
+  spoken instead.
 - **THE DOWNLOAD IS TWO DIALOGS ON THE PAGE, NOT ONE**, handed over in one tick (`startUpdate`).
   The other apps carry the whole update in one dialog; on this page that would be a progress view
   revealed inside an open dialog, which a screen reader never reads (see Web UI below).
@@ -2392,10 +2399,9 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 - **A RESULT SPOKEN AS A DIALOG CLOSES WAITS FOR THE FOCUS TO LAND BACK.** Said before, the focus
   arriving on the page cuts it off (`shortcuts_page.ShortcutsPage._applied`,
   `pages.AFTER_FOCUS_MS`). A successful delete says nothing at all.
-- **THE AFTER-UPDATE REPORT IS TAKEN ONLY ONCE THE WINDOW IS ACTIVE, AND SAID `AFTER_FOCUS_MS`
-  LATER** (`UpdatesPage.take_report`). Said while the window is still coming to the front, the
-  screen reader drops it; and taking it cancels the 30 s notification that says it otherwise, so
-  it must not be taken before it can be heard.
+- **THE AFTER-UPDATE REPORT IS TAKEN ONLY ONCE THE WINDOW IS ACTIVE** (`UpdatesPage.take_report`).
+  Shown or said while the window is still coming to the front, the screen reader drops it. A failed
+  update's line is said `AFTER_FOCUS_MS` later; one that took opens its dialog.
 - **ONE CHORD FOR EVERY SHORTCUT** (`HotkeyManager._mods`, saved as `hotkeys.mods`). A shortcut has
   no modifiers of its own choosing: `set_mods` moves them all, and a later duplicate is switched off.
 - **A DIALOG OPENS ONTO ITS FIRST CONTROL, not its heading, and carries no intro paragraph.** The

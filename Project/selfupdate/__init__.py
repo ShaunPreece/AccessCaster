@@ -21,7 +21,6 @@ What goes where:
   signing.py    the public key, and Ed25519 verification that fails closed
   indexfile.py  the index document, parsed strictly
   check.py      the verdict, and where a track's files live
-  interval.py   how often to look, including never
   checker.py    fetch, verify, then parse, in that order
   downloader.py the installer download and the proof it is the right file
   restart.py    being started again by the installer

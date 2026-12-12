@@ -18,7 +18,9 @@ the tray shows it again with `present`; only Quit destroys it. With
 import wx
 
 import app_settings_actions
+import app_updates
 import device_page
+import firmware_auto
 import rode_app
 import rode_follow
 from native import a11y, announce
@@ -183,6 +185,18 @@ class MainFrame(Speaker, wx.Frame):
             # Back from RODE's app, most likely: what it changed, which the desk never pushes, is
             # read now (`rode_follow.read_now`).
             call(self, rode_follow.read_now)
+        self.ask_waiting()
+
+    def ask_waiting(self):
+        """Ask what the start-up checks found and have not asked yet: the app's own update, else the
+        desk's firmware. One question at a time and never over another dialog; the window coming
+        back to the front when a dialog closes asks the next."""
+        if modal_dialogs():
+            return
+        if app_updates.take_request():
+            self.check_updates()
+        elif firmware_auto.take_ask():
+            self.install_firmware()
 
     def check_updates(self):
         for section in self.sections:
@@ -190,7 +204,7 @@ class MainFrame(Speaker, wx.Frame):
                 section.check_updates()
 
     def install_firmware(self):
-        """The firmware notification chosen: Device > Hardware, and its install question."""
+        """Device > Hardware, and its install question."""
         self.go_to("status", "hardware")
         for section in self.sections:
             if hasattr(section, "install_firmware"):
