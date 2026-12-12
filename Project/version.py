@@ -34,11 +34,53 @@ the change.
 """
 from __future__ import annotations
 
-__version__ = "3.4.1"
+__version__ = "3.5.0"
 
 # (version, [(heading, body), ...]). Each entry is a heading and one paragraph in the release
 # notes, in order.
 HISTORY = [
+    ("3.5.0", [
+        ("Updates are asked in the window",
+         "AccessCaster now looks for a new version once as it starts. If it finds one, it asks you "
+         "in its window: straight away if the window is open, otherwise the next time you open it. "
+         "It no longer raises Windows notifications, which were gone before a screen reader could "
+         "reach them. The Updates page's how-often choice is now Check for updates when "
+         "AccessCaster starts, on by default; if yours was only when I ask, it stays off. The "
+         "desk's firmware check follows the same setting. The first start after an update says "
+         "which version you are now on."),
+        ("Restore the setup only",
+         "A backup or profile can restore just the setup: the fader layout, fader levels and "
+         "channels. It leaves the monitor level, output section, MIDI, the desk's own settings and "
+         "the USB mode alone, so the desk's USB audio is not interrupted. Choose Restore setup only "
+         "on the Backups page. Thanks to Sander, who built it."),
+        ("A check after every restore",
+         "After a profile restore, AccessCaster reads the desk back. It tells you that every "
+         "setting matches, or names the ones that differ, using the names the pages use."),
+        ("Custom sub-mixes as the desk has them",
+         "On a Custom output, each source has the desk's three states: muted, linked to its main "
+         "fader with a level of its own on top, or unlinked. Before, a linked source with a level "
+         "of its own was read as unlinked, and a mix preset holding one unlinked it. Thanks to "
+         "Amethyst, who built it."),
+        ("Your own channel names",
+         "A channel can take a name of your own, set on its Channel settings tab. Names are kept "
+         "for each desk, go with your app settings export, and are saved in profiles. "
+         "Announcements say both names unless Announce only my own names for channels is on."),
+        ("Linked pairs move between faders",
+         "A stereo-linked pair is offered in every fader's list and moves like any channel, taking "
+         "its processing with it."),
+        ("Outputs say output",
+         "The five outputs that share a name with a channel are now Bluetooth output, USB 1 "
+         "output, Chat output, USB 2 output and CallMe 1 output."),
+        ("Voice effect and ducking pads",
+         "A voice effect pad's settings choose its mic, and whether it latches or is momentary. A "
+         "Ducking pad's settings set the ducking depth, from 3 to 90 dB. Profiles save all three."),
+        ("Fader levels in decibels",
+         "Channel levels follow Speak slider values as: decibels, percent or both. This covers "
+         "fader moves, the encoder, mix levels and the sliders, and 0 dB is said as unity."),
+        ("Backups keep to their own copy",
+         "A backup could be matched to another backup's copy on a new or erased drive, and "
+         "deleting it then deleted that copy. Each backup now pairs only with the copy it made."),
+    ]),
     ("3.4.1", [
         ("The encoder no longer goes dead",
          "If the encoder stopped moving anything, AccessCaster puts it back on the virtual faders "
