@@ -2361,10 +2361,11 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 
 - **ON LINUX THE SCREEN READER SPEAKS EVERY PHRASE** (`speech_engine.SCREEN_READER`). A phrase is an
   AT-SPI announcement raised from the application (ATK's `announcement` signal on its root), which
-  an AT-SPI screen reader speaks with no window open; Linda 2026.3.1 speaks it from any
-  application except while the screen is locked. So there is no voice or output to choose, and
-  the volume setting is the cues' alone (`speech.VOLUME_NAME`). A tone volume of 0 refuses cues,
-  so their words are spoken: it silences the tones, never what they stand for.
+  an AT-SPI screen reader speaks with no window open; Linda 2026.3.1 (a Linux screen reader based
+  on NVDA, used in place of Orca) speaks it from any application except while the screen is
+  locked. So there is no voice or output to choose, and the volume setting is the cues' alone
+  (`speech.VOLUME_NAME`). A tone volume of 0 refuses cues, so their words are spoken: it silences
+  the tones, never what they stand for.
 - **DEVICE AND BACKUPS ARE THE UNIT'S; APP SETTINGS (Alt+8) IS ACCESSCASTER'S.** A new preference of
   the app goes on App settings, never on a unit page, and none of its pages reads the desk.
 - **NO QUOTE MARKS AROUND A NAME IN ANY MESSAGE.** A quote straight after a digit is read as a

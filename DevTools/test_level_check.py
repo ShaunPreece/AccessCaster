@@ -275,8 +275,12 @@ streams = {"streams": [
      "role": "main"}]}
 check("it watches the main recording stream, never what this computer plays to the desk",
       clip_warning._main_mix_stream(streams)["id"], "main")
-check("with no main stream, nothing: never another input in its place",
-      clip_warning._main_mix_stream({"streams": streams["streams"][:2]}), None)
+with patched((meters, {"ROLES_FROM_HARDWARE": True})):
+    check("with no main stream where roles come from the hardware, nothing",
+          clip_warning._main_mix_stream({"streams": streams["streams"][:2]}), None)
+with patched((meters, {"ROLES_FROM_HARDWARE": False})):
+    check("with no main stream where roles come from names, the first recording stream",
+          clip_warning._main_mix_stream({"streams": streams["streams"][:2]})["id"], "chat")
 check("with no recording stream, nothing",
       clip_warning._main_mix_stream({"streams": streams["streams"][:1]}), None)
 
