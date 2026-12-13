@@ -18,15 +18,17 @@ The platform supplies the entry itself:
 """
 from __future__ import annotations
 
-import os
 import sys
 
+import installed
 from wording import TRAY
 
 if sys.platform == "win32":
     from win.autostart import command_for, current, install, remove
 elif sys.platform == "darwin":
     from mac.autostart import command_for, current, install, remove
+elif sys.platform == "linux":
+    from linux.autostart import command_for, current, install, remove
 else:
     raise ImportError(f"No sign-in entry for {sys.platform}: the Windows one is "
                       "win/autostart.py")
@@ -40,16 +42,13 @@ def started_at_login(argv=None) -> bool:
 
 
 def app_exe() -> str | None:
-    """The installed executable, or None when we are not running as one.
+    """The installed app's program (`installed.launcher`), or None when we are not running as one.
 
     A dev run's `sys.executable` is the Python interpreter and the app is a script argument, so
     writing that would produce an entry that breaks the moment the repo moves, SILENTLY, at a
     login. Refusing is the honest answer.
     """
-    if not getattr(sys, "frozen", False):
-        return None
-    exe = os.path.abspath(sys.executable)
-    return exe if os.path.isfile(exe) else None
+    return installed.launcher()
 
 
 def state() -> dict:

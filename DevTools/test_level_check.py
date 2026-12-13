@@ -267,15 +267,29 @@ with patched((chat_isolation.ChatIsolation, {"_snapshot": fake_snapshot}),
 
 print("\nTHE MAIN MIX CLIP WARNING")
 streams = {"streams": [
-    {"id": "out", "name": "Speakers (RODECaster Pro II Main Stereo)", "flow": "playback"},
-    {"id": "chat", "name": "Microphone (RODECaster Pro II Chat)", "flow": "recording"},
-    {"id": "main", "name": "Microphone (RODECaster Pro II Main Stereo)", "flow": "recording"}]}
+    {"id": "out", "name": "Speakers (RODECaster Pro II Main Stereo)", "flow": "playback",
+     "role": ""},
+    {"id": "chat", "name": "Microphone (RODECaster Pro II Chat)", "flow": "recording",
+     "role": "chat"},
+    {"id": "main", "name": "Microphone (RODECaster Pro II Main Stereo)", "flow": "recording",
+     "role": "main"}]}
 check("it watches the main recording stream, never what this computer plays to the desk",
       clip_warning._main_mix_stream(streams)["id"], "main")
-check("with no main stream, the first recording stream",
-      clip_warning._main_mix_stream({"streams": streams["streams"][:2]})["id"], "chat")
+check("with no main stream, nothing: never another input in its place",
+      clip_warning._main_mix_stream({"streams": streams["streams"][:2]}), None)
 check("with no recording stream, nothing",
       clip_warning._main_mix_stream({"streams": streams["streams"][:1]}), None)
+
+print("\nTHE ROLE WINDOWS AND MACOS GIVE BY NAME")
+for name, flow, want in (
+        ("Microphone (RODECaster Pro II Main Stereo)", meters.RECORDING, "main"),
+        ("Microphone (RODECaster Pro II Chat)", meters.RECORDING, "chat"),
+        ("RODECaster Pro II Chat", meters.RECORDING, "chat"),
+        ("Speakers (RODECaster Pro II Chat)", meters.PLAYBACK, ""),
+        ("Speakers (RODECaster Pro II Main Stereo)", meters.PLAYBACK, ""),
+        ("Microphone (RODECaster Pro II Main Multitrack)", meters.RECORDING, ""),
+        ("Headset Chat Microphone", meters.RECORDING, "")):
+    check(f"{name}, {flow}: {want or 'none'}", meters.named_role(name, flow), want)
 made = {}
 
 

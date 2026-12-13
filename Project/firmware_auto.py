@@ -21,7 +21,6 @@ desk unasked. The desk simulator sets it, since every write there reaches a simu
 """
 from __future__ import annotations
 
-import sys
 import threading
 import time
 
@@ -31,6 +30,7 @@ import desk_live
 import devices
 import diagnostics
 import firmware
+import installed
 import settings_file
 
 # settings.json key, {USB serial: the firmware version that desk was last asked about}.
@@ -43,7 +43,7 @@ SETTLE_S = 60
 # still open, or that was busy recording or in a call.
 POLL_S = 600
 
-ALLOWED = bool(getattr(sys, "frozen", False))
+ALLOWED = installed.launcher() is not None
 
 # Installed by tray.py: asks a waiting question at once if the window is in front, and otherwise
 # leaves it for the next time it is. None in a DevTools run, where a found version is only logged.
