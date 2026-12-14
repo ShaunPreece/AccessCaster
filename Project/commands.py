@@ -138,8 +138,8 @@ def _app_commands() -> list:
         # there is one to mention.
         _cmd("app.state", "App", "Current routing and levels"),
         _cmd("app.window", "App", "Open the AccessCaster window"),
-        _cmd("app.volume.up", "App", f"Announcement volume up {LEVEL_STEP} percent"),
-        _cmd("app.volume.down", "App", f"Announcement volume down {LEVEL_STEP} percent"),
+        _cmd("app.volume.up", "App", f"{speech.VOLUME_NAME} up {LEVEL_STEP} percent"),
+        _cmd("app.volume.down", "App", f"{speech.VOLUME_NAME} down {LEVEL_STEP} percent"),
     ]
 
 

@@ -5,8 +5,8 @@ On Windows that is `DrawnSlider`, drawn by the app. JAWS reads the native Window
 gives it, so "-20 decibels" is heard as "67 percent". The drawn one is not of that class, so every
 screen reader reads the value text it is given (`a11y.slider`, a UIA slider on Windows).
 
-On macOS that is `SystemSlider`, wx.Slider, which is an NSSlider there: VoiceOver cannot enter a
-control the app draws.
+On macOS and Linux that is `SystemSlider`, wx.Slider, which is an NSSlider on macOS and a GtkScale
+on Linux: neither VoiceOver nor an AT-SPI screen reader can enter a control the app draws.
 
 Both offer the part of wx.Slider's interface the app uses (GetValue, SetValue, SetLineSize,
 SetPageSize, GetMin, GetMax), post wx.EVT_SLIDER when the user moves them, never when the app calls
@@ -233,4 +233,4 @@ class SystemSlider(wx.Slider):
             self._move(target)
 
 
-SliderCtrl = SystemSlider if sys.platform == "darwin" else DrawnSlider
+SliderCtrl = DrawnSlider if sys.platform == "win32" else SystemSlider
