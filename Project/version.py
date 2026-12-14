@@ -67,7 +67,7 @@ HISTORY = [
          "Announcements say both names unless Announce only my own names for channels is on."),
         ("Linked pairs move between faders",
          "A stereo-linked pair is offered in every fader's list and moves like any channel, taking "
-         "its processing with it."),
+         "its processing with it. Thanks to Jose, who asked for it."),
         ("Outputs say output",
          "The five outputs that share a name with a channel are now Bluetooth output, USB 1 "
          "output, Chat output, USB 2 output and CallMe 1 output."),
