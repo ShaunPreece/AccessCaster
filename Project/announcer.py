@@ -450,7 +450,7 @@ def speak_gathered() -> None:
 def _note_change(st: dict, push) -> None:
     """Hold a change made elsewhere to be spoken with the rest of its burst (`flush_pending`). A
     revealed change with no words is counted, and logged by name so the words can follow."""
-    if push.name in change_words.NOT_NEWS:
+    if change_words.not_news(push.name, push.key):
         return
     change = change_words.describe(push.name, push.value, push.kind, push.key, push.was)
     if change is None:

@@ -1306,6 +1306,35 @@ for change in (revealed(rcp_transfer.channel_key(4), "channelInputSource", 9, "i
 check("the move and what else changed, nothing it carried", settle(st),
       ["Fader 5 is now USB 2 (Secondary). Fader 9 is now Bluetooth. Mic 1 compressor off."])
 
+print("\nA SOURCE PUT BACK INTO A CUSTOM MIX IS NOT ITS FADER MOVING")
+# Relinking snaps the cross-point to the fader's position, so its cell changes with no fader move.
+CHAT_BT = rcp_transfer.cross_point_key(8, 10)
+st = {"pending": None, "at": 0.0}
+for change in (revealed(CHAT_BT, "mixLevelWithAnchor", "0|0", "str", "1|1"),
+               revealed(CHAT_BT, "mixDisabled", False, "bool", True)):
+    announcer.handle_push(change, st)
+check("only the source going back in is said", settle(st), ["Bluetooth added to Chat output."])
+st = {"pending": None, "at": 0.0}
+for change in (revealed(CHAT_BT, "mixLevelWithAnchor", "0|0", "str", "1|1"),
+               revealed(rcp_transfer.cross_point_key(3, 10), "mixDisabled", False, "bool", True)):
+    announcer.handle_push(change, st)
+check("a source going into ANOTHER output leaves the fader's level said", settle(st),
+      ["0 percent, Bluetooth. Bluetooth added to Headphone 4."])
+
+print("\nTHE LAYOUT SLOT PAST THE LAST FADER IS NOT NEWS")
+# The vector's tenth slot holds a copy of USB 2's source on a Pro II: named by it, a change there
+# would be announced as USB 2's.
+st = {"pending": None, "at": 0.0}
+for change in (revealed(rcp_transfer.channel_key(9), "channelAdvancedProcessing", True, "bool",
+                        False),
+               revealed(rcp_transfer.channel_key(9), "channelInputSource", 2, "int", 9)):
+    announcer.handle_push(change, st)
+check("neither said nor counted", settle(st), [])
+st = {"pending": None, "at": 0.0}
+announcer.handle_push(revealed(rcp_transfer.channel_key(8), "channelAdvancedProcessing", True,
+                               "bool", False), st)
+check("the last real fader still is", len(settle(st)), 1)
+
 print("\nA FADER SWAP IS SAID AS THE LAYOUT, NOT AS THE LEVELS IT BRINGS")
 desk(LAYOUT)
 swap = [push(addr(rcp_transfer.channel_key(4)), "channelInputSource", v_int(11)),
