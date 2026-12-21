@@ -13,8 +13,9 @@ This drives the app's own actions (`profile_actions.snapshot_profile` and `resto
      Standard desk; after each the USB mode and the whole layout are read back here, and the
      restore's reply must say every setting it checked matches.
 
-REVERSIBLE. However the run goes, the as-found profile is restored at the end and the desk is read
-back against it; the three test profiles are deleted only when that read-back matches, so a failed
+REVERSIBLE. When the as-found save fails, the run stops with nothing written. Otherwise, however
+the run goes, the as-found profile is restored at the end and the desk is read back against it; the
+three test profiles are deleted only when that read-back matches, so a failed
 put-back leaves the as-found profile to restore by hand. Every USB mode change re-enumerates the
 desk, so its audio devices drop for a couple of seconds each time (six or seven times in all).
 
