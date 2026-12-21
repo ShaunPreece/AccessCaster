@@ -35,23 +35,28 @@ def _save_user_presets(d: dict) -> None:
     write_json(_USER_PRESET_FILE, d)
 
 
-# The property set a preset stores = the keys of a factory preset (floats + the index).
-_PRESET_PROPS = ("eqLowGain", "eqMidGain", "eqHighGain", "aphexBBDrive", "aphexAEMix",
-                 "compressorThreshold", "compressorGain", "deesserThreshold",
-                 "noiseGateThreshold", "noiseGateRange", "noiseGateRelease",
-                 "channelDepth", "channelSparkle", "channelPunch",
-                 # The processing MODE belongs to a voicing (see channels.CHAIN_ADVANCED_PROP).
-                 # Without it, a saved advanced voicing applied to a strip in simple mode gets
-                 # regenerated from the VoxLab knobs. Written FIRST by apply_processing_preset;
-                 # the marker below is written LAST.
-                 channels.CHAIN_ADVANCED_PROP,
-                 # The MODULE on/off flags. A voicing is not just parameter values, it is which
-                 # parts of the chain are engaged: without these, applying a preset to a strip with
-                 # its modules off sets every value, changes nothing audible, and reports success.
-                 # channelBypassProcessing is deliberately NOT here: the master on/off is the
-                 # operator's control, not part of the voicing (channels.apply_processing_preset).
-                 *channels.PROCESSING_MODULE_BOOLS,
-                 "channelCurrentFxPreset")
+# Pan POSITION is where a source sits in the mix, not how it sounds, so copying one mic's preset onto
+# another must not move it. Whether pan is engaged (channelPanOn) is a module flag and does travel.
+_PAN_POSITION_PROPS = frozenset({"channelPan", "channelPanL", "channelPanR"})
+
+# The property set "save as" records: the strip's WHOLE chain, every float the strip carries. A
+# preset that held fewer values would leave the rest of the target strip as it was, so applying it
+# would report success on a chain that sounds different. The factory presets in mic_presets.json
+# hold a smaller set and are not built from this.
+_PRESET_PROPS = (
+    # The processing MODE belongs to a voicing (see channels.CHAIN_ADVANCED_PROP). Without it, a
+    # saved advanced voicing applied to a strip in simple mode gets regenerated from the VoxLab
+    # knobs. Written FIRST by apply_processing_preset; the marker below is written LAST.
+    channels.CHAIN_ADVANCED_PROP,
+    # The MODULE on/off flags. A voicing is not just parameter values, it is which parts of the
+    # chain are engaged: without these, applying a preset to a strip with its modules off sets every
+    # value, changes nothing audible, and reports success. channelBypassProcessing is deliberately
+    # NOT here: the master on/off is the operator's control, not part of the voicing
+    # (channels.apply_processing_preset).
+    *channels.PROCESSING_MODULE_BOOLS,
+    # Sorted so a saved preset's keys come out in the same order every run.
+    *sorted(p for p in channels.CHAIN_FLOAT_PROPS if p not in _PAN_POSITION_PROPS),
+    channels.CHAIN_PRESET_MARKER_PROP)
 
 
 def preset_list() -> list:
