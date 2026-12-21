@@ -2344,7 +2344,9 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   usually left out of the list. Its ninth fader ships EMPTY (`default_vector` index 8 is -1), and
   the tenth VECTOR SLOT is not a fader at all, which is a separate fact: PHYSICALINTERFACE carries
   four POT nodes then exactly NINE FADER nodes, so one of the ten slots has none.
-  Labels and the encoder ring do not shift.
+  Labels and the encoder ring do not shift. **Nothing announces that slot**
+  (`change_words.not_news`): it holds a copy of a real fader's source (USB 2 on a Pro II), so a
+  change there named by its source is heard as that channel's.
 
 - **THE HELP DRIFTS, AND IT DRIFTS SILENTLY.** `help/help.txt` describes every page and control,
   and nothing fails when a control changes underneath it. Five false claims were found in one spot
