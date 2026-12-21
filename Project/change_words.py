@@ -40,11 +40,13 @@ _POT_MAX = 127.0
 class Change(NamedTuple):
     """One worded change. `target` is what changed: a later change to the same target in the same
     burst replaces this one. Changes sharing a `group` are counted when there are many. `source`
-    is the matrix source a fader, level or send change concerns."""
+    is the matrix source a fader, level or send change concerns, and `output` the output whose
+    cross-point a level was read from."""
     target: tuple
     words: str
     group: Optional[tuple] = None
     source: Optional[int] = None
+    output: Optional[int] = None
 
 
 # ---- names -----------------------------------------------------------------------------------
@@ -94,6 +96,17 @@ def strip_name(strip: int) -> str:
     except Exception as exc:
         _unnamed("strip", strip, exc)
     return f"Channel {strip + 1}"
+
+
+def _is_fader(strip: int) -> bool:
+    """Is this strip slot a fader? The layout vector has one more slot than the desk has faders,
+    and that last slot holds a copy of a real fader's source (USB 2 on a Pro II). Named by that
+    source, a change there would be announced as the real channel's."""
+    try:
+        return strip < devices.get_active_device().fader.count
+    except Exception as exc:
+        _unnamed("strip", strip, exc)
+        return True
 
 
 def output_name(index: int) -> str:
@@ -182,11 +195,19 @@ def _cell(value):
         return None
 
 
+def not_news(name: str, key) -> bool:
+    """Is a change to `name` at `key` never news, worded or counted? NOT_NEWS, and anything on the
+    layout slot that is not a fader (`_is_fader`)."""
+    if name in NOT_NEWS:
+        return True
+    return bool(key) and key[0] in ("CHANNEL", "EFFECTS_PARAMETERS") and not _is_fader(key[1])
+
+
 def describe(name: str, value, kind: str, key, was) -> Optional[Change]:
     """`name` at `key` changed from `was` to `value`: the words for it, or None when there is
     nothing to say. A value the same as `was`, or no `was` at all, is no change: the desk re-pushes
     values it already had, and this app's own writes reach the desk model before their echo."""
-    if was is None or was == value or name in NOT_NEWS:
+    if was is None or was == value or not_news(name, key):
         return None
     block = key[0] if key else None
     strip = key[1] if block == "CHANNEL" else None
@@ -257,10 +278,12 @@ def describe(name: str, value, kind: str, key, was) -> Optional[Change]:
         out, src = cell
         level, linked = now
         if linked:
-            # A linked cross-point follows the fader: the change is the fader's own level.
+            # A linked cross-point follows the fader: the change is the fader's own level, unless
+            # the source was put into or taken out of this output in the same burst
+            # (`_without_relinked`).
             return Change(("level", src), level_words(source_name(src), level, name_first=False,
                                                       channel=True),
-                          source=src)
+                          source=src, output=out)
         if (before is not None and not before[1]
                 and wording.percent(before[0]) == wording.percent(level)):
             return None          # only the fader under it moved
@@ -319,11 +342,20 @@ def _without_what_moved(changes) -> list:
                     or (c.target[0] in _SOURCE_TARGETS and c.source in sources))]
 
 
+def _without_relinked(changes) -> list:
+    """`changes` less a linked level read from a cross-point whose source was put into or taken out
+    of that output in the same burst. Putting a source back into a Custom mix relinks its
+    cross-point, which snaps the cell to the fader's position: the cell moved, the fader did not."""
+    sends = {c.target[1:] for c in changes if c.target[0] == "send-on"}
+    return [c for c in changes
+            if not (c.target[0] == "level" and (c.output, c.source) in sends)]
+
+
 def summarise(changes, unworded: int = 0) -> str:
     """A burst of `Change`s, in the order they came, as one sentence. A group with more than
     GROUP_ITEMS_MAX changes is counted under its channel's name; past PHRASES_MAX phrases the rest
     are counted with `unworded`, the changes with no words of their own. Empty for no changes."""
-    changes = _without_what_moved(changes)
+    changes = _without_relinked(_without_what_moved(changes))
     groups: dict = {}
     for c in changes:
         if c.group is not None:
