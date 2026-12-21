@@ -303,6 +303,32 @@ check("saving a preset records the modules too",
       all(m in mic_presets._PRESET_PROPS for m in c.PROCESSING_MODULE_BOOLS), True)
 check("saving a preset still does NOT record the master on/off",
       "channelBypassProcessing" in mic_presets._PRESET_PROPS, False)
+# A saved preset that holds only part of the chain leaves the rest of the target strip untouched,
+# so a copy from one mic to another reports success and still sounds different.
+check("saving a preset records every chain value except the pan position",
+      sorted(p for p in c.CHAIN_FLOAT_PROPS if p not in mic_presets._PRESET_PROPS),
+      ["channelPan", "channelPanL", "channelPanR"])
+
+
+def saved_from(strip_floats):
+    """What "save as" records from a strip whose chain holds `strip_floats` and every module on."""
+    chain = {"floats": strip_floats, "bools": {m: True for m in c.PROCESSING_MODULE_BOOLS}
+             | {c.CHAIN_ADVANCED_PROP: True, "channelBypassProcessing": False}, "marker": -1}
+    with patched((rcp_read, {"read_model_stable": lambda: b""}),
+                 (c, {"read_chains": lambda blob: [chain], "channel_strip_index": lambda ch: 0})):
+        return mic_presets._read_channel_preset_props("Mic1")
+
+
+full = {p: 0.25 for p in c.CHAIN_FLOAT_PROPS}
+saved = saved_from(full)
+check("a saved preset holds the EQ frequencies and Qs",
+      all(p in saved for p in ("eqLowShelf", "eqMidBell", "eqHighBell", "eqLowQ", "eqMidQ", "eqHighQ")),
+      True)
+check("a saved preset holds the compressor ratio, attack and release",
+      all(p in saved for p in ("compressorRatio", "compressorAttack", "compressorRelease")), True)
+check("a saved preset does not hold the pan position",
+      [p for p in ("channelPan", "channelPanL", "channelPanR") if p in saved], [])
+check("a saved preset does not hold the master on/off", "channelBypassProcessing" in saved, False)
 
 
 def built_order(props):
@@ -319,6 +345,9 @@ def built_order(props):
                 break
     return order
 
+
+check("a saved preset applies cleanly: every key is one apply_processing_preset accepts",
+      len(built_order(saved)), len(saved))
 
 order = built_order(factory["Podcast Studio"])
 check("every property is written once", len(order), len(factory["Podcast Studio"]))
