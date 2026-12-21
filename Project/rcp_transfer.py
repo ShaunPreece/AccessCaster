@@ -877,8 +877,8 @@ class quiet_drive_errors:
     process touched it, and our recovery for that state is simply to wait and retry - so the dialog
     reports a condition we are already handling, and it lands on the user as a modal they have to
     find and dismiss with a screen reader. SEM_FAILCRITICALERRORS turns the dialog back into the
-    error code the caller already catches. Thread-scoped (SetThreadErrorMode, not SetErrorMode) so a background
-    pad worker cannot suppress dialogs for the rest of the process. No-op off Windows.
+    error code the caller already catches. Thread-scoped (SetThreadErrorMode, not SetErrorMode) so
+    a background pad worker cannot suppress dialogs for the rest of the process. No-op off Windows.
     """
 
     _SEM_FAILCRITICALERRORS = 0x0001

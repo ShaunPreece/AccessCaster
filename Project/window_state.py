@@ -23,8 +23,8 @@ def read() -> dict:
     `rcp_read.read_matrix_state` keyed by index, with `output_mixes.matrix_model`'s layout as
     `matrix_model`), the fader layout (`faders`: `fader_model` as `model`, then `layout`, `labels`
     and `stereo` as a fader write's reply carries them, and `faders.fader_choices` as `choices`),
-    the Levels page's state (`levels`,
-    `_levels`) and the Master Mix page's (`master`, `master_outputs.window_master`)."""
+    the Levels page's state (`levels`, `_levels`) and the Master Mix page's (`master`,
+    `master_outputs.window_master`)."""
     try:
         with desk_access.hid_lock:
             blob = rcp_read.read_model_stable()

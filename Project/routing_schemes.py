@@ -2,8 +2,9 @@
 
 A scheme is the routing matrix and nothing else. For each output it records the MODE (Main Mix /
 Mix Minus / Custom) and, per source, whether that source is INCLUDED, whether it FOLLOWS THE FADER
-(linked) with any OFFSET from it, and, when it does not, the manual LEVEL it sits at. That is the whole of what "where does
-each output's sound come from" means on this desk, so a scheme round-trips it.
+(linked) with any OFFSET from it, and, when it does not, the manual LEVEL it sits at. That is the
+whole of what "where does each output's sound come from" means on this desk, so a scheme
+round-trips it.
 
 DELIBERATELY NOT A PROFILE. A profile is the entire desk (every channel, every chain, the unit's own
 settings, optionally the pads' audio) and a restore takes half a minute or more, so it is a backup

@@ -101,9 +101,8 @@ def start_clip_warning() -> None:
 
 
 def stop_clip_warning() -> None:
-    """Stop the supervisor and close the meter, for the app's exit. On macOS the meter is an
-    AudioQueue whose callbacks run on threads of the system's own; one that fires while Python is
-    finalising kills the process, so the queue is disposed before the interpreter exits."""
+    """Stop the supervisor and close the meter, for the app's exit. The supervisor is joined
+    first, so a meter it is still opening is closed too."""
     global _clip_supervisor
     _clip_quit.set()
     _clip_wake.set()

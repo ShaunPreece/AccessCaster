@@ -2293,8 +2293,8 @@ def heal_fx_pool(progress=None) -> dict:
     an explicit effects block (a 0x9d frame) allocates. So `newFromDefault` drops the pad table,
     the GC takes all six objects with it, the default show writes the records back, and nothing
     re-allocates. The user gets six voice-FX pads with the right name, type and colour that make
-    no sound and process no mic - the exact class of fault nothing on screen can show. Object 65 survives because it belongs to no pad, so the
-    pad-keyed GC never reaches it.
+    no sound and process no mic - the exact class of fault nothing on screen can show. Object 65
+    survives because it belongs to no pad, so the pad-keyed GC never reaches it.
 
     A show IMPORT is NOT affected: an exported show carries the objects. It is the DEFAULT show
     alone that does not.

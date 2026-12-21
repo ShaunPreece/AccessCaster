@@ -1,9 +1,9 @@
 """
 AccessCaster - the output mixes on the Routing page: each output's mode and Custom sub-mix (each
 source muted, linked to its fader with an offset, or unlinked at a level of its own), and mix
-schemes, the whole matrix saved under a name. The matrix's layout per desk is devices.py (MatrixSpec), its writes rcp_transfer.py, and a
-scheme's format and apply routing_schemes.py; this module owns the gate, the HID lock and the
-wording.
+schemes, the whole matrix saved under a name. The matrix's layout per desk is devices.py
+(MatrixSpec), its writes rcp_transfer.py, and a scheme's format and apply routing_schemes.py; this
+module owns the gate, the HID lock and the wording.
 """
 
 from __future__ import annotations
