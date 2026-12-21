@@ -81,7 +81,7 @@ def set_layout(target, expanded: bool) -> list:
 
 
 def wait(status, what: str) -> dict:
-    last = _desk.wait_for_job(status, timeout=300, on_status=lambda s: None)
+    last = _desk.wait_for_job(status, timeout=300)
     print(f"   {what}: {last.get('message')}")
     return last
 
@@ -91,7 +91,7 @@ def main() -> int:
     dev = devices.get_active_device()
     spec = faders.active_faders()
     start = read()
-    mode0, expanded0 = recorder.split_usb_multitrack(start["usb"])
+    _, expanded0 =recorder.split_usb_multitrack(start["usb"])
     print(f"{dev.name}. As found: USB mode {start['usb']} "
           f"({'Expanded' if expanded0 else 'Standard'}), layout {start['layout']}")
 
@@ -121,11 +121,15 @@ def main() -> int:
         fail += 0 if ok else 1
         return ok
 
-    def save(name):
+    def save(name) -> bool:
+        """Save the desk as profile `name`. Returns whether the save started and ended ok."""
         profile_actions.delete_profile(name, force=True)
         reply = profile_actions.snapshot_profile(name)
-        check(f"the save of '{name}' starts", reply.get("ok"), str(reply.get("message")))
-        wait(profile_actions.profile_save_status, "saved")
+        if not check(f"the save of '{name}' starts", reply.get("ok"), str(reply.get("message"))):
+            return False
+        last = wait(profile_actions.profile_save_status, "saved")
+        return check(f"the save of '{name}' ends ok", last.get("ok") is True,
+                     str(last.get("message")))
 
     def restore(name, want_usb, want_layout) -> bool:
         reply = profile_actions.restore_profile(name)
@@ -146,11 +150,14 @@ def main() -> int:
         check(f"Expanded turns {'on' if on else 'off'}", reply.get("ok"))
         time.sleep(3)
 
+    # The as-found profile is the only way back, so nothing is written until it is saved.
+    print("-- saving the desk as found --")
+    if not save(START):
+        print(f"   '{START}' was not saved. Nothing was written.")
+        return 2
+
     put_back = False
     try:
-        print("-- saving the desk as found --")
-        save(START)
-
         print("-- setting up Standard: Mic 1 + 2 linked, an empty fader --")
         if expanded0:
             switch(False)
