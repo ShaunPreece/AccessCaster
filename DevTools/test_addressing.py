@@ -89,9 +89,9 @@ def drive(dev) -> tuple:
         for o in sorted({x["index"] for x in dev.matrix.outputs}):
             for src in dev.matrix.all_source_indices:
                 key = t.cross_point_key(o, src)
-                t.set_cross_point_linked(o, src, False); expect(key, "mixUnlinkRequest")
+                t.set_cross_point_linked(o, src, False); expect(key, "mixUnlinkRequest", 2)
                 t.set_cross_point_excluded(o, src, True)
-                expect(key, "mixUnlinkRequest"); expect(key, "mixDisabled")
+                expect(key, "mixUnlinkRequest", 2); expect(key, "mixDisabled")
                 t.set_cross_point_level(o, src, 0.5); expect(key, "mixLevelWithAnchor")
         for i in range(dev.fader.vector_length):
             t.set_fader_source(i, -1); expect(t.channel_key(i), "channelInputSource")

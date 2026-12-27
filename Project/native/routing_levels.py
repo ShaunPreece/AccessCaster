@@ -1,7 +1,7 @@
 """Routing's Levels page: the levels the desk keeps to itself. The virtual faders with their mute
 and solo, the monitor speakers and the Bluetooth output, and the headphone amp types. How loud each
-source is in an output is that output's Custom sub-mix, on Output mixes. Drawn from the window's desk state, so a turn of the encoder
-or a fader shows here as it happens.
+source is in an output is that output's Custom sub-mix, on Output mixes. Drawn from the window's
+desk state, so a turn of the encoder or a fader shows here as it happens.
 """
 import wx
 import wx.lib.scrolledpanel as scrolled

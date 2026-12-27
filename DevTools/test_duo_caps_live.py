@@ -567,7 +567,7 @@ if "matrix_write" in dev.caps and (not ONLY or "level" in ONLY):
     try:
         rcp_transfer.set_output_routing(out_i, 2)
         time.sleep(0.8)
-        rcp_transfer.send_record(rcp_transfer.build_mix_link_request([sel], link=False))
+        rcp_transfer.set_cross_point_linked(out_i, src_i, False)
         time.sleep(0.8)
         rcp_transfer.set_cross_point_level(out_i, src_i, 0.25)
         time.sleep(0.8)
@@ -580,7 +580,7 @@ if "matrix_write" in dev.caps and (not ONLY or "level" in ONLY):
                    abs((cellv.get("level") or 0) - 0.25) < 0.01 and cellv.get("linked") is False,
                    str(cellv))
     finally:
-        rcp_transfer.send_record(rcp_transfer.build_mix_link_request([sel], link=True))
+        rcp_transfer.set_cross_point_linked(out_i, src_i, True)
         time.sleep(0.8)
         rcp_transfer.set_output_routing(out_i, mode0)
     _b, back = settled()

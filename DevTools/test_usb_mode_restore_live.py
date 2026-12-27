@@ -13,8 +13,9 @@ This drives the app's own actions (`profile_actions.snapshot_profile` and `resto
      Standard desk; after each the USB mode and the whole layout are read back here, and the
      restore's reply must say every setting it checked matches.
 
-REVERSIBLE. However the run goes, the as-found profile is restored at the end and the desk is read
-back against it; the three test profiles are deleted only when that read-back matches, so a failed
+REVERSIBLE. When the as-found save fails, the run stops with nothing written. Otherwise, however
+the run goes, the as-found profile is restored at the end and the desk is read back against it; the
+three test profiles are deleted only when that read-back matches, so a failed
 put-back leaves the as-found profile to restore by hand. Every USB mode change re-enumerates the
 desk, so its audio devices drop for a couple of seconds each time (six or seven times in all).
 
@@ -81,7 +82,7 @@ def set_layout(target, expanded: bool) -> list:
 
 
 def wait(status, what: str) -> dict:
-    last = _desk.wait_for_job(status, timeout=300, on_status=lambda s: None)
+    last = _desk.wait_for_job(status, timeout=300)
     print(f"   {what}: {last.get('message')}")
     return last
 
@@ -91,7 +92,7 @@ def main() -> int:
     dev = devices.get_active_device()
     spec = faders.active_faders()
     start = read()
-    mode0, expanded0 = recorder.split_usb_multitrack(start["usb"])
+    _, expanded0 =recorder.split_usb_multitrack(start["usb"])
     print(f"{dev.name}. As found: USB mode {start['usb']} "
           f"({'Expanded' if expanded0 else 'Standard'}), layout {start['layout']}")
 
@@ -121,11 +122,15 @@ def main() -> int:
         fail += 0 if ok else 1
         return ok
 
-    def save(name):
+    def save(name) -> bool:
+        """Save the desk as profile `name`. Returns whether the save started and ended ok."""
         profile_actions.delete_profile(name, force=True)
         reply = profile_actions.snapshot_profile(name)
-        check(f"the save of '{name}' starts", reply.get("ok"), str(reply.get("message")))
-        wait(profile_actions.profile_save_status, "saved")
+        if not check(f"the save of '{name}' starts", reply.get("ok"), str(reply.get("message"))):
+            return False
+        last = wait(profile_actions.profile_save_status, "saved")
+        return check(f"the save of '{name}' ends ok", last.get("ok") is True,
+                     str(last.get("message")))
 
     def restore(name, want_usb, want_layout) -> bool:
         reply = profile_actions.restore_profile(name)
@@ -146,11 +151,14 @@ def main() -> int:
         check(f"Expanded turns {'on' if on else 'off'}", reply.get("ok"))
         time.sleep(3)
 
+    # The as-found profile is the only way back, so nothing is written until it is saved.
+    print("-- saving the desk as found --")
+    if not save(START):
+        print(f"   '{START}' was not saved. Nothing was written.")
+        return 2
+
     put_back = False
     try:
-        print("-- saving the desk as found --")
-        save(START)
-
         print("-- setting up Standard: Mic 1 + 2 linked, an empty fader --")
         if expanded0:
             switch(False)

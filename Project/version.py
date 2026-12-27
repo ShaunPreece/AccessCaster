@@ -34,11 +34,23 @@ the change.
 """
 from __future__ import annotations
 
-__version__ = "3.5.0"
+__version__ = "3.5.1"
 
 # (version, [(heading, body), ...]). Each entry is a heading and one paragraph in the release
 # notes, in order.
 HISTORY = [
+    ("3.5.1", [
+        ("Your own mic presets hold the whole chain",
+         "Save as preset now records every processing setting on the channel: the EQ frequencies "
+         "and widths, the high-pass filter, and the compressor, gate and de-esser timings as well "
+         "as their levels. Before, it kept only the levels, so applying your preset to another mic "
+         "left the rest as that mic had it. Pan is still left where it is. Presets you saved "
+         "before this update are missing those settings, so save them again. Thanks to Neal, who "
+         "reported it."),
+        ("Changes made in RODE's app are announced accurately",
+         "Adding a source to a Custom mix from RODE's app is now announced as just that. Before, "
+         "it could also name a USB 2 change and a fader moving, neither of which happened."),
+    ]),
     ("3.5.0", [
         ("Updates are asked in the window",
          "AccessCaster now looks for a new version once as it starts. If it finds one, it asks you "

@@ -782,6 +782,14 @@ Main Mix does NOT undo it; a soft reset does. Nothing reads either property, and
 every meaningful value restores exactly, so the only real hazard is that a
 kind-filtered read (values(..., "bool")) silently undercounts.
 
+A REQUEST LEFT SET IS IGNORED FROM THEN ON. The desk acts on a request only when its
+stored value changes, and it clears one only for a source on a fader. Sent for a source on
+no fader (Game in Headphone 1), the two TRUE bools stay, and once they are there the same
+request sent again does nothing, even with the source back on a fader. Write the cleared pair (two
+FALSE bools) first, then the request, back to back; the cleared write does nothing by
+itself. Mic 1 in USB 2, on a fader, ignored six link requests in that state and took the
+first one after a clear (Pro II, 27th December 2026).
+
 LEVEL: on an UNLINKED cross-point in a CUSTOM output, mixLevelWithAnchor is
 written as an absolute level. Writing 0.25 gives "0.25|<anchor>" and
 read_matrix_levels reports level 0.25, linked False.
