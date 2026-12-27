@@ -305,18 +305,23 @@ def _check_cross_point(output_index: int, source_index: int, allow_inferred: boo
             f"{dev.name} (exposed {sorted(valid_sources)}).")
 
 
-def build_mix_link_request(path, link: bool) -> bytes:
-    """mixLinkRequest (link=True) / mixUnlinkRequest (link=False) on a cross-point's path, with the
-    constant request value, a pair of True bools. Byte-for-byte what the app sends for a
-    cross-point's chain icon."""
+def build_mix_link_request(path, link: bool, value: bool = True) -> bytes:
+    """mixLinkRequest (link=True) / mixUnlinkRequest (link=False) on a cross-point's path. The
+    request is a pair of True bools, byte-for-byte what the app sends for a cross-point's chain
+    icon; `value` False builds the cleared pair the desk stores once it has acted on one."""
     name = "mixLinkRequest" if link else "mixUnlinkRequest"
-    return build_record(name, "pair", [(True, "bool"), (True, "bool")], path)
+    return build_record(name, "pair", [(value, "bool"), (value, "bool")], path)
 
 
-def build_cross_point_link(key, link: bool) -> bytes:
-    """`build_mix_link_request` on the cross-point `key` names."""
-    name = "mixLinkRequest" if link else "mixUnlinkRequest"
-    return build_mix_link_request(address_of(key, name), link)
+def request_cross_point_link(key, link: bool) -> int:
+    """Ask the desk to link or unlink the cross-point `key` names. Returns bytes written.
+
+    CLEARED FIRST, BECAUSE THE DESK ACTS ON A REQUEST ONLY WHEN ITS STORED VALUE CHANGES. It
+    clears a request it has acted on, but not one sent while the source is on no fader, and that
+    one left set makes every later request on the cross-point do nothing."""
+    path = address_of(key, "mixLinkRequest" if link else "mixUnlinkRequest")
+    return send_records_paced([build_mix_link_request(path, link, value)
+                               for value in (False, True)], delay=0.0)
 
 
 def set_cross_point_linked(output_index: int, source_index: int, linked: bool,
@@ -324,8 +329,7 @@ def set_cross_point_linked(output_index: int, source_index: int, linked: bool,
     """Link one cross-point to its channel fader (True) or give it a level of its own (False).
     Idempotent on the desk, so it is safe to send without reading the current state first."""
     _check_cross_point(output_index, source_index, allow_inferred)
-    return send_record(build_cross_point_link(cross_point_key(output_index, source_index),
-                                              link=linked))
+    return request_cross_point_link(cross_point_key(output_index, source_index), linked)
 
 
 def set_cross_point_excluded(output_index: int, source_index: int, excluded: bool,
@@ -337,7 +341,7 @@ def set_cross_point_excluded(output_index: int, source_index: int, excluded: boo
     written; read mixDisabled back to confirm."""
     _check_cross_point(output_index, source_index, allow_inferred)
     key = cross_point_key(output_index, source_index)
-    n = send_record(build_cross_point_link(key, link=not excluded))
+    n = request_cross_point_link(key, not excluded)
     n += write_at(key, "mixDisabled", "bool", excluded)
     return n
 

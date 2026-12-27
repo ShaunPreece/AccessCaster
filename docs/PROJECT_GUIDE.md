@@ -1358,6 +1358,11 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   (`mixDisabled`, `mixLink`, `mixMute`, the level) restores exactly, so this is cosmetic TODAY.
   **The trap is the KIND change**: `values(blob, "mixLinkRequest", "bool")` silently returns fewer
   than the real count, so never add a kind-filtered or positional read of these two.
+- **CLEAR A LINK OR UNLINK REQUEST BEFORE SENDING IT** (`rcp_transfer.request_cross_point_link`).
+  The desk acts on a request only when its stored value changes, and it never clears one sent for a
+  source on no fader. That cross-point then ignores every bare request, even once the source is on
+  a fader. Never send
+  `build_mix_link_request` on its own.
 - **THE ROUTING MATRIX IS SOURCE-KEYED: a grid row is the audio SOURCE, not the fader strip it
   happens to sit on.** Settled on hardware 25th August 2026, read-only. Processing is the opposite,
   keyed by strip, which is the whole reason the two must never be moved together: a chain-follow
