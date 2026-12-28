@@ -8,6 +8,8 @@ pad_shortcuts.py. What a key asks of the desk is carried out through commands.
 
 from __future__ import annotations
 
+import sys
+
 import announcer
 import commands  # the catalogue of what a shortcut can do, from the spec tables
 import devices
@@ -43,11 +45,15 @@ def _pad_scheme() -> list:
     return [(cid, mods, key, commands.speaks_by_default(cid)) for cid, mods, key in rows]
 
 
+# GNOME holds Ctrl+Alt+Shift+R for its screen recording, so on Linux recording is on E.
+_RECORD_KEY = "E" if sys.platform == "linux" else "R"
+
+
 def defaults() -> list:
     return [
         ("app.announcer", hotkeys.DEFAULT_MODS, "A", True),
         ("app.mics", hotkeys.DEFAULT_MODS, "M", True),
-        ("rec.toggle", hotkeys.DEFAULT_MODS, "R", True),
+        ("rec.toggle", hotkeys.DEFAULT_MODS, _RECORD_KEY, True),
         ("app.state", hotkeys.DEFAULT_MODS, "S", True),
         ("app.window", hotkeys.DEFAULT_MODS, "O", True),
         ("callme.answer", hotkeys.DEFAULT_MODS, "C", True),

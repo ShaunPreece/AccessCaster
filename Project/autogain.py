@@ -83,10 +83,10 @@ def verdict(result: dict) -> dict:
 
 
 def chat_endpoint():
-    """The unit's Chat capture endpoint: where an isolated channel comes back to the computer."""
+    """The unit's Chat capture endpoint: where an isolated channel comes back to the computer.
+    None when no input is known to be it: another input would measure the wrong signal."""
     for e in meters.list_endpoints():
-        if (meters.is_desk_endpoint(e["name"]) and e["active"]
-                and e["flow"] == meters.RECORDING and "Chat" in e["name"]):
+        if e["active"] and e["role"] == "chat":
             return e
     return None
 

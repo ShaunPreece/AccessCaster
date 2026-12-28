@@ -49,6 +49,7 @@ def _device(uid: str):
 
 
 def list_endpoints() -> list:
+    from meters import named_role        # `meters` imports this module
     out = []
     try:
         for device in core_audio.devices():
@@ -57,7 +58,7 @@ def list_endpoints() -> list:
                 if channels and device.uid:
                     out.append({"id": _endpoint_id(flow, device.uid), "name": device.name,
                                 "flow": flow, "state": "active" if alive else "not present",
-                                "active": alive})
+                                "active": alive, "role": named_role(device.name, flow)})
     except OSError:
         pass
     return out

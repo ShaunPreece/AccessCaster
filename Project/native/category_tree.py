@@ -4,8 +4,9 @@ selecting a section shows that page.
 
 The control is the system's own tree on each platform, because that is the one the screen reader
 can use. On Windows that is `wx.TreeCtrl`, the Win32 tree view, where `wx.dataview` draws its own.
-On macOS the roles reverse: wx draws `wx.TreeCtrl`, which VoiceOver cannot enter, and
-`wx.dataview.DataViewCtrl` is an NSOutlineView. `CategoryTree` is the one this platform uses.
+On macOS and Linux the roles reverse: wx draws `wx.TreeCtrl`, which no screen reader there can
+enter, and `wx.dataview.DataViewCtrl` is an NSOutlineView on macOS and a GtkTreeView on Linux.
+`CategoryTree` is the one this platform uses.
 Sections are addressed by their index, in the order they were added. Both offer:
 
     add_branch(title, pages)    add a section
@@ -25,10 +26,12 @@ import wx
 import wx.dataview as dv
 
 # The tree's hint. With VoiceOver's Quick Nav on, VoiceOver takes the arrow keys, so the outline
-# never sees Right and Left; VoiceOver's own disclosure command works either way.
+# never sees Right and Left; VoiceOver's own disclosure command works either way. None on Linux,
+# where it delays what the screen reader says for each row, and the arrows work as in any tree.
 HINT = {
     "darwin": ("Right arrow expands a category and Left arrow collapses it. With Quick Nav on, "
                "press VoiceOver and Backslash instead."),
+    "linux": "",
 }.get(sys.platform, "Right arrow expands a category and Left arrow collapses it.")
 
 
@@ -170,6 +173,9 @@ class OutlineTree(dv.DataViewCtrl):
         # stops it being reported twice.
         self._reported = None
         self.Bind(dv.EVT_DATAVIEW_SELECTION_CHANGED, self._changed)
+        if sys.platform == "linux":
+            # A GtkTreeView expands on Shift and Right only; Right and Left are a tree's keys.
+            self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
 
     def add_branch(self, title, pages):
         branch = _Node(title, pages[0])
@@ -178,6 +184,8 @@ class OutlineTree(dv.DataViewCtrl):
         self._quiet = True
         try:
             self._model.ItemAdded(dv.NullDataViewItem, self._item(branch))
+            for child in branch.children:
+                self._model.ItemAdded(self._item(branch), self._item(child))
         finally:
             self._quiet = False
 
@@ -245,14 +253,38 @@ class OutlineTree(dv.DataViewCtrl):
         if node.parent is not None:
             self.Expand(self._item(node.parent))
         item = self._item(node)
-        self.Select(item)
-        self.SetCurrentItem(item)
+        if sys.platform == "linux":
+            from native.linux import tree_keys
+            tree_keys.set_cursor(self, self._indices(node))
+        else:
+            self.Select(item)
+            self.SetCurrentItem(item)
         self.EnsureVisible(item)
+
+    def _indices(self, node):
+        if node.parent is None:
+            return (self._model.branches.index(node),)
+        return (self._model.branches.index(node.parent), node.parent.children.index(node))
 
     def _report(self, node):
         if node is not self._reported:
             self._reported = node
             self._on_select(node.page)
+
+    def _on_key(self, event):
+        """Right expands a branch; Left closes it, or moves from a page up to its branch."""
+        from native.linux import tree_keys
+        node = self._selected_node()
+        key = event.GetKeyCode()
+        if node is None or event.HasAnyModifiers() or key not in (wx.WXK_RIGHT, wx.WXK_LEFT):
+            event.Skip()
+            return
+        if key == wx.WXK_RIGHT:
+            tree_keys.expand(self, True)
+        elif node.parent is not None:
+            tree_keys.to_parent(self)
+        else:
+            tree_keys.expand(self, False)
 
     def _changed(self, _event):
         node = self._selected_node()
@@ -260,4 +292,4 @@ class OutlineTree(dv.DataViewCtrl):
             self._report(node)
 
 
-CategoryTree = OutlineTree if sys.platform == "darwin" else Win32Tree
+CategoryTree = Win32Tree if sys.platform == "win32" else OutlineTree

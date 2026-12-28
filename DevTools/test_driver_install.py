@@ -52,6 +52,9 @@ def zip_with(names):
 
 
 print("THE ARCHIVE: what it is allowed to contain")
+# Where the system has no installer of RODE's (Linux), as Windows' archive, whatever runs this.
+if not di.INSTALLER_SUFFIX:
+    di.INSTALLER_SUFFIX = ".msi"
 ext = di.INSTALLER_SUFFIX
 refuses("an archive with no installer in it is refused",
         lambda: di._extract_installer(zip_with(["readme.txt"]), tmp), "did not contain")

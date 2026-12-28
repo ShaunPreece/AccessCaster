@@ -41,6 +41,7 @@ def remote_session() -> bool:
 
 
 def list_endpoints() -> list:
+    from meters import named_role        # `meters` imports this module
     out = []
     with ca.apartment():
         try:
@@ -57,12 +58,14 @@ def list_endpoints() -> list:
                     try:
                         dev = coll.Item(i)
                         state = dev.GetState()
+                        name = ca.friendly_name(dev)
                         out.append({
                             "id": dev.GetId(),
-                            "name": ca.friendly_name(dev),
+                            "name": name,
                             "flow": ca.FLOW_NAMES[flow],
                             "state": ca.STATE_NAMES.get(state, f"unknown ({state})"),
                             "active": state == ca.STATE_ACTIVE,
+                            "role": named_role(name, ca.FLOW_NAMES[flow]),
                         })
                     except Exception:
                         continue

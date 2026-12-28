@@ -24,6 +24,8 @@ if sys.platform == "win32":
     from native.win.uia_slider import slider
 elif sys.platform == "darwin":
     from native.mac.a11y import describe, follow_labels, relabel, slider
+elif sys.platform == "linux":
+    from native.linux.a11y import describe, follow_labels, relabel, slider
 else:
     raise ImportError(f"No control descriptions for {sys.platform}: the Windows ones are in "
                       "native/win/accessible.py and native/win/uia_slider.py")

@@ -31,8 +31,8 @@ if getattr(sys, "frozen", False):
 else:
     RESOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Writable per-user data dir: LOCALAPPDATA on Windows, the user profile when it is not set, and
-# Application Support on macOS.
+# Writable per-user data dir: LOCALAPPDATA on Windows, the user profile when it is not set,
+# Application Support on macOS, and XDG_DATA_HOME (~/.local/share) on Linux.
 #
 # ACCESSCASTER_DATA_DIR OVERRIDES IT WHOLESALE, and exists so a TEST cannot write to the user's
 # real profiles, schemes and parked chains (see DevTools/_bootstrap). Read once at import, like
@@ -45,6 +45,8 @@ def _user_data_dir() -> str:
         return override
     if sys.platform == "darwin":
         base = os.path.expanduser("~/Library/Application Support")
+    elif sys.platform == "linux":
+        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     else:
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return os.path.join(base, "AccessCaster")

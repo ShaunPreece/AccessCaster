@@ -30,7 +30,12 @@ import diagnostics  # the app's own account of what it did; silent until started
 import write_guard
 
 try:
-    import hid
+    if sys.platform == "linux":
+        # The binding that reaches the desk through hidraw, never libusb (`linux.hid_access`).
+        from linux.hid_access import binding
+        hid = binding()
+    else:
+        import hid
 except ImportError as exc:  # pragma: no cover - environment problem, surfaced to caller
     raise ImportError(
         "hidapi is required. Install with: pip install hidapi"
@@ -42,6 +47,8 @@ if sys.platform == "win32":
     from win.hid_access import share_devices
 elif sys.platform == "darwin":
     from mac.hid_access import share_devices
+elif sys.platform == "linux":
+    from linux.hid_access import share_devices
 else:
     raise ImportError(f"No HID access for {sys.platform}: the Windows one is win/hid_access.py")
 share_devices()

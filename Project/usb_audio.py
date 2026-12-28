@@ -519,6 +519,8 @@ def _virtual_devices_follow(raw_mode, arrived: bool) -> str:
     if not expanded:
         return ""
     st = virtual_devices.read_status()
+    if not virtual_devices.NEEDS_DRIVER:
+        return ""
     if not (st.installed and st.running and st.enabled):
         return f" {st.phrase()} Game, Music, A and B will be silent."
     if not mode:

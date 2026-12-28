@@ -12,6 +12,7 @@ tests the thing it is about to run.
 
 import hashlib
 import os
+import sys
 
 import web
 
@@ -71,12 +72,15 @@ class _Stopped(Exception):
     rather than a fault, and it never leaves this module."""
 
 
-def file_name_for(version):
+def file_name_for(version, platform=sys.platform):
     """The installer's name on disk. NAMED AFTER THE VERSION, though the one
     in the bucket deliberately is not: the bucket needs a permanent link,
     while a user who has to run one of these by hand needs to be able to tell
     which is which. The same shape the build script produces, so the two are
-    recognisably the same file."""
+    recognisably the same file: Linux's is the tarball `build_linux.py`
+    makes, with its own install.sh inside."""
+    if platform == "linux":
+        return f"AccessCaster-{version}-linux.tar.gz"
     return f"AccessCasterSetup-v{version}.exe"
 
 

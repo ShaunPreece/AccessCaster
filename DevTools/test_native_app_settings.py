@@ -208,7 +208,10 @@ with patched((update_dialogs.TextDialog, {"ShowModal": show_modal}),
     check("it is titled for the update", got["title"], "AccessCaster updated")
     check("it says the version first", got["texts"][0], "AccessCaster is now version 9.9.9.")
     check_true("then asks for support, signed", got["texts"][-1] == "Shaun."
-               and any("If not, enjoy the update all the same." in t for t in got["texts"]))
+               # Joined at whitespace: `Wrap` breaks a label where the platform's font makes it
+               # wide, so the line breaks fall differently on each system.
+               and any("If not, enjoy the update all the same." in " ".join(t.split())
+                       for t in got["texts"]))
     check("its buttons", got["buttons"], ["Support this project", "Close"])
     check("it lands on Support", got["default"], "Support this project")
     check("Escape closes it", got["escape"], update_dialogs.CLOSE)

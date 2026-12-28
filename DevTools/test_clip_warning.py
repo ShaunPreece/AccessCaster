@@ -16,7 +16,8 @@ import clip_warning
 import meters
 from _testkit import check, patched
 
-STREAMS = {"ok": True, "streams": [{"id": "in-main", "name": "Main Stereo", "flow": meters.RECORDING}]}
+STREAMS = {"ok": True, "streams": [{"id": "in-main", "name": "Main Stereo", "flow": meters.RECORDING,
+                                    "role": "main"}]}
 
 
 class FakeWatcher:
@@ -76,5 +77,16 @@ with patched((clip_warning, {"clip_warning_on": lambda: True}),
     check("a meter still opening at the exit is closed too", [w.open for w in FakeWatcher.made],
           [False])
     check("and never kept", clip_warning._clip_watcher, None)
+
+print("THE MAIN MIX STREAM: named, or taken from the hardware")
+chat_only = {"streams": [{"id": "in-chat", "name": "Chat", "flow": meters.RECORDING, "role": "chat"}]}
+with patched((meters, {"ROLES_FROM_HARDWARE": False})):
+    check("where roles come from names, the first input stands in for a missing main mix",
+          clip_warning._main_mix_stream(chat_only)["id"], "in-chat")
+with patched((meters, {"ROLES_FROM_HARDWARE": True})):
+    check("where they come from the hardware, nothing else is taken for it",
+          clip_warning._main_mix_stream(chat_only), None)
+    check("and the main mix is taken when it is there",
+          clip_warning._main_mix_stream(STREAMS)["id"], "in-main")
 
 sys.exit(_testkit.finish())

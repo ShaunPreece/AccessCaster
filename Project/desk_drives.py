@@ -30,6 +30,9 @@ if sys.platform == "win32":
 elif sys.platform == "darwin":
     from mac.desk_drives import (REFUSED_HELP, desk_roots, dismount, flush, mount, name,
                                  quiet_errors)
+elif sys.platform == "linux":
+    from linux.desk_drives import (REFUSED_HELP, desk_roots, dismount, flush, mount, name,
+                                   quiet_errors)
 else:
     raise ImportError(f"No desk drive lookup for {sys.platform}: the Windows one is "
                       "win/desk_drives.py")
