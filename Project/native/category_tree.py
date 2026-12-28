@@ -19,6 +19,10 @@ Sections are addressed by their index, in the order they were added. Both offer:
     pages(branch)               the pages listed under a section, empty when it has only one
     has_focus()
 
+`say(text)` speaks "level 1" or "level 2" as the user arrows out of or into a section's pages, on
+macOS only: VoiceOver is given each row's level and does not say it, where the Windows screen
+readers do.
+
 `on_select(page)` is called when the selection moves, by the user or by `select`, and once after
 `set_pages` with whatever is selected then. Never while sections are being added.
 """
@@ -37,8 +41,14 @@ HINT = {
 }.get(sys.platform, "Right arrow expands a category and Left arrow collapses it.")
 
 
+SAYS_LEVEL = sys.platform == "darwin"
+# VoiceOver starts reading the new row after the outline reports the move, and a line said before
+# then comes out ahead of the row's name.
+LEVEL_MS = 100
+
+
 class Win32Tree(wx.TreeCtrl):
-    def __init__(self, parent, on_select):
+    def __init__(self, parent, on_select, say=None):
         super().__init__(parent, style=wx.TR_HIDE_ROOT | wx.TR_HAS_BUTTONS
                          | wx.TR_LINES_AT_ROOT | wx.TR_SINGLE)
         self._on_select = on_select
@@ -164,7 +174,7 @@ class _Model(dv.PyDataViewModel):
 
 
 class OutlineTree(dv.DataViewCtrl):
-    def __init__(self, parent, on_select):
+    def __init__(self, parent, on_select, say=None):
         super().__init__(parent, style=dv.DV_NO_HEADER | dv.DV_SINGLE)
         self._model = _Model()
         self.AssociateModel(self._model)
@@ -174,6 +184,8 @@ class OutlineTree(dv.DataViewCtrl):
         # wx may or may not report a selection made by code, so `select` reports it and this
         # stops it being reported twice.
         self._reported = None
+        self._say = say if SAYS_LEVEL else None
+        self._level_timer = None
         self.Bind(dv.EVT_DATAVIEW_SELECTION_CHANGED, self._changed)
         if sys.platform == "linux":
             # A GtkTreeView expands on Shift and Right only; Right and Left are a tree's keys.
@@ -217,7 +229,11 @@ class OutlineTree(dv.DataViewCtrl):
 
     def select(self, index, key=None):
         node = self._find(index, key)
-        self._select_node(node)
+        self._quiet = True
+        try:
+            self._select_node(node)
+        finally:
+            self._quiet = False
         self._report(node)
 
     def selected(self):
@@ -290,8 +306,19 @@ class OutlineTree(dv.DataViewCtrl):
 
     def _changed(self, _event):
         node = self._selected_node()
-        if not self._quiet and node is not None:
-            self._report(node)
+        if self._quiet or node is None or node is self._reported:
+            return
+        left = self._reported
+        self._report(node)
+        if self._say and left is not None and (left.parent is None) != (node.parent is None):
+            if self._level_timer is not None:
+                self._level_timer.Stop()
+            self._level_timer = wx.CallLater(LEVEL_MS, self._say_level, node)
+
+    def _say_level(self, node):
+        # Arrowing on before it is due leaves the row it was about.
+        if self and self.has_focus() and self._selected_node() is node:
+            self._say("level 1" if node.parent is None else "level 2")
 
 
 CategoryTree = Win32Tree if sys.platform == "win32" else OutlineTree

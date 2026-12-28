@@ -12,6 +12,7 @@ import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
 import _testkit
 import wx
 from _testkit import check
+from native import category_tree
 from native.category_tree import OutlineTree, Win32Tree
 from native.pages import Page
 
@@ -80,6 +81,41 @@ def run(kind):
     frame.Destroy()
 
 
+def levels():
+    """What the outline says as the user moves the selection, `steps` being (section, page key)."""
+    frame = wx.Frame(None)
+    said = []
+    category_tree.SAYS_LEVEL = True
+    tree = OutlineTree(frame, lambda page: None, said.append)
+    tree.has_focus = lambda: True
+    tree.add_branch("Routing", pages("mixes", "faders"))
+    tree.add_branch("Pads", pages("pads"))
+
+    def move(*steps):
+        """Each step as the user's arrow key makes it, then long enough for the line."""
+        said.clear()
+        for index, key in steps:
+            tree._quiet = True
+            tree._select_node(tree._find(index, key))
+            tree._quiet = False
+            tree._changed(None)
+        loop = wx.GUIEventLoop()
+        wx.CallLater(category_tree.LEVEL_MS + 150, loop.Exit)
+        loop.Run()
+        return list(said)
+
+    print("THE LEVEL, on macOS")
+    tree.select(0)
+    check("moving into a section's pages says so", move((0, "mixes")), ["level 2"])
+    check("moving between them says nothing", move((0, "faders")), [])
+    check("moving out says so", move((1, None)), ["level 1"])
+    check("passing through quickly says nothing stale", move((0, "faders"), (1, None)), ["level 1"])
+    tree.select(0, "mixes")
+    check("a page selected by the app says nothing", move((0, "mixes")), [])
+    frame.Destroy()
+
+
 run(Win32Tree)
 run(OutlineTree)
+levels()
 sys.exit(_testkit.finish())
