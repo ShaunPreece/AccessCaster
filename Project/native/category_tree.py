@@ -6,6 +6,8 @@ The control is the system's own tree on each platform, because that is the one t
 can use. On Windows that is `wx.TreeCtrl`, the Win32 tree view, where `wx.dataview` draws its own.
 On macOS the roles reverse: wx draws `wx.TreeCtrl`, which VoiceOver cannot enter, and
 `wx.dataview.DataViewCtrl` is an NSOutlineView. `CategoryTree` is the one this platform uses.
+Every section starts collapsed, and opens only when the user opens it or a page inside it is
+selected.
 Sections are addressed by their index, in the order they were added. Both offer:
 
     add_branch(title, pages)    add a section

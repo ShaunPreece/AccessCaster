@@ -37,6 +37,14 @@ def run(kind):
           [p.key for p in tree.pages(1)], ["state", "hardware", "network"])
 
     tree.select(0)
+    branch = tree._branches[1] if kind is Win32Tree else tree._item(tree._model.branches[1])
+    tree.set_pages(1, pages("state", "hardware", "network"))
+    reported.clear()
+    tree.select(1)
+    check("a section stays collapsed when added, rebuilt and selected",
+          tree.IsExpanded(branch), False)
+    reported.clear()
+    tree.select(0)
     check("selecting a section reports its first page", reported, ["status"])
     check("and it is the selection", (tree.selected()[0], tree.selected()[1].key), (0, "status"))
 
