@@ -48,5 +48,22 @@ check("and can be gone to", frame.tree.selected()[1].key, "extra")
 channels.pages = [first]
 frame.pages_changed(channels)
 check("losing them leaves the section shown", frame._shown is first.window, True)
+
+print("\nTHE TITLE")
+for label, event, reply, title in (
+        ("a desk that reads is named", "read", {"ok": True, "device_name": "RODECaster Duo"},
+         "AccessCaster, RODECaster Duo"),
+        ("a desk that drops off is not connected", "lost", None,
+         "AccessCaster, no desk connected"),
+        ("a desk on USB 2 alone is audio only", "absent", "RODECaster Duo",
+         "AccessCaster, RODECaster Duo, audio only"),
+        ("no desk at all is not connected", "absent", None, "AccessCaster, no desk connected"),
+        ("a read refused by a USB 2 desk is audio only", "read",
+         {"ok": False, "audio_only": "RODECaster Duo"},
+         "AccessCaster, RODECaster Duo, audio only"),
+        ("a read with no desk is not connected", "read", {"ok": False},
+         "AccessCaster, no desk connected")):
+    frame._desk_event(event, reply)
+    check(label, frame.GetTitle(), title)
 frame.Destroy()
 sys.exit(_testkit.finish())
