@@ -49,6 +49,32 @@ channels.pages = [first]
 frame.pages_changed(channels)
 check("losing them leaves the section shown", frame._shown is first.window, True)
 
+print("\nTHE FOCUS STAYS IN THE TREE")
+focused = [frame.tree]
+restored = []
+find_focus = wx.Window.FindFocus
+
+
+def takes_focus():
+    """A page whose controls take the focus as they are built, as a tab control does on macOS."""
+    focused[0] = None
+    return wx.Panel(frame.host)
+
+
+wx.Window.FindFocus = staticmethod(lambda: focused[0])
+frame.tree.SetFocus = lambda: restored.append("tree")
+try:
+    frame._show(Page("taker", "Taker", build=takes_focus))
+    check("a page that takes the focus as it is built gives it back", restored, ["tree"])
+    focused[0] = frame.tree
+    restored.clear()
+    frame._show(Page("quiet", "Quiet", build=lambda: wx.Panel(frame.host)))
+    check("one that leaves it alone moves nothing", restored, [])
+finally:
+    wx.Window.FindFocus = find_focus
+    del frame.tree.SetFocus
+frame._show(first)
+
 print("\nTHE TITLE")
 for label, event, reply, title in (
         ("a desk that reads is named", "read", {"ok": True, "device_name": "RODECaster Duo"},

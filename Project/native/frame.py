@@ -279,12 +279,18 @@ class MainFrame(Speaker, wx.Frame):
             self.host.GetSizer().Add(window, 1, wx.EXPAND)
 
     def _show(self, page):
+        # On macOS a wx.Notebook takes the focus as its first tab is added and as its tab is
+        # changed, even in a hidden page, then loses it altogether as the next tab is hidden. A
+        # window with no focused control gets no keys, so the arrows would stop in the tree.
+        focus = wx.Window.FindFocus()
         window = page.window
         if window is self._shown:
             return
         self._place(window)
         if hasattr(window, "before_show"):
             window.before_show()
+        if focus and wx.Window.FindFocus() is not focus:
+            focus.SetFocus()
         self.host.Freeze()
         if self._shown:
             self._shown.Hide()
