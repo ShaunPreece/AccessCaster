@@ -860,6 +860,11 @@ def _problem(states: dict) -> str:
     return f"The desk's pad storage drive, {names}, stayed empty in {wording.OS_NAME}."
 
 
+# How often a wait with no desk volume asks the system to mount the desk's storage. Each ask lists
+# the attached disks, so it is not made on every half-second pass.
+MOUNT_EVERY_S = 2.0
+
+
 def find_pad_volume(timeout_s: float = 45.0, reissue_remount_every: float = 6.0,
                     empty_ok: bool = False):
     """Wait for the pad-storage FAT volume to mount; return its root path (e.g. 'F:\\'), or None
@@ -886,6 +891,7 @@ def find_pad_volume(timeout_s: float = 45.0, reissue_remount_every: float = 6.0,
     now = time.monotonic()
     deadline = now + timeout_s
     last_remount = now       # every caller sends one just before it waits
+    last_mount = 0.0
     states: dict = {}
     empty_since: dict = {}
     candidates: list = []
@@ -894,6 +900,10 @@ def find_pad_volume(timeout_s: float = 45.0, reissue_remount_every: float = 6.0,
             candidates = [_session_pad_root]
         else:
             candidates = sorted(desk_drives.desk_roots())
+            if not candidates and now - last_mount >= MOUNT_EVERY_S:
+                desk_drives.mount()
+                last_mount = now
+                candidates = sorted(desk_drives.desk_roots())
         mounted = False
         for root in candidates:
             state = _volume_state(root)

@@ -7,6 +7,8 @@ folder too.
 
   - `desk_roots()`: the root path of every volume on the desk's own USB device, possibly with no
     media in it yet. Empty when none is found or the system cannot be asked.
+  - `mount()`: mount any of the desk's storage that is attached with no volume, where the system
+    does not do that by itself. Never raises; a failure is logged.
   - `name(root)`: the volume as the user knows it, for a sentence.
   - `flush(root)`: push the system's write cache for the volume to the desk, so a copied file is
     complete before transfer mode ends. A flush that does nothing is silent and expensive: the desk
@@ -23,11 +25,13 @@ Each platform supplies its own.
 import sys
 
 if sys.platform == "win32":
-    from win.desk_drives import REFUSED_HELP, desk_roots, dismount, flush, name, quiet_errors
+    from win.desk_drives import (REFUSED_HELP, desk_roots, dismount, flush, mount, name,
+                                 quiet_errors)
 elif sys.platform == "darwin":
-    from mac.desk_drives import REFUSED_HELP, desk_roots, dismount, flush, name, quiet_errors
+    from mac.desk_drives import (REFUSED_HELP, desk_roots, dismount, flush, mount, name,
+                                 quiet_errors)
 else:
     raise ImportError(f"No desk drive lookup for {sys.platform}: the Windows one is "
                       "win/desk_drives.py")
 
-__all__ = ["REFUSED_HELP", "desk_roots", "dismount", "flush", "name", "quiet_errors"]
+__all__ = ["REFUSED_HELP", "desk_roots", "dismount", "flush", "mount", "name", "quiet_errors"]

@@ -41,6 +41,8 @@ t._volume_state = lambda root: ((t.READY, "") if root in mounted
                                 else other.get(root, (t.ABSENT, "size 0")))
 desk_drives.desk_roots = lambda: set(desk)
 desk_drives.name = lambda root: root[:2]   # the roots here are Windows drives
+mount_asks: list = []
+desk_drives.mount = lambda: mount_asks.append(1)
 t.remount_pad_storage = lambda: remounts.append(1)
 
 
@@ -66,6 +68,8 @@ print("WITH NO DESK DISK, NOTHING IS TAKEN")
 desk.clear()
 mounted.update({"E:\\", "F:\\"})
 check("no desk disk, no pad volume", find(), None)
+check("and the system is asked to mount the desk's storage", len(mount_asks) >= 1, True)
+mount_asks.clear()
 desk.update({"F:\\", "G:\\"})
 mounted.clear()
 

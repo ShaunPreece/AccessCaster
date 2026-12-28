@@ -1,10 +1,14 @@
 """macOS's `desk_drives`: the desk's volumes, found through the I/O Registry.
 
-macOS mounts a volume under /Volumes when its media appears and unmounts it when the media goes,
-so a root here exists only while the desk presents its storage: there is no empty drive letter
-to wait on, as there is on Windows. The mounted file systems come from `getfsstat`; each one on a
-/dev/disk node is looked up in the I/O Registry by its BSD name, and is the desk's when the
-nearest USB device or interface above it carries RODE's vendor ID.
+A root here exists only while the desk's volume is mounted: there is no empty drive letter to wait
+on, as there is on Windows. The mounted file systems come from `getfsstat`; each one on a /dev/disk
+node is looked up in the I/O Registry by its BSD name, and is the desk's when the nearest USB device
+or interface above it carries RODE's vendor ID.
+
+THE DESK'S DISK OUTLIVES ITS VOLUME. The disk stays attached between transfer sessions, and macOS
+mounts it by itself only when the disk first appears. After `dismount` it stays unmounted, so every
+transfer session after the first would wait out its timeout with the volume never there. `mount`
+mounts any of the desk's disks that is attached and unmounted.
 
 macOS raises no dialog for a read that fails on a half-mounted volume, so `quiet_errors` has
 nothing to silence. What it does show is "Disk Not Ejected Properly" when media vanishes while
@@ -16,6 +20,7 @@ import contextlib
 import ctypes
 import os
 import platform
+import plistlib
 import subprocess
 
 import diagnostics
@@ -36,6 +41,7 @@ _DISKUTIL = "/usr/sbin/diskutil"
 REFUSED_HELP = ("Allow AccessCaster to use removable volumes in System Settings, under Privacy "
                 "and Security, Files and Folders.")
 _UNMOUNT_TIMEOUT_S = 30
+_MOUNT_TIMEOUT_S = 15
 
 
 class _StatFS(ctypes.Structure):
@@ -124,6 +130,34 @@ def desk_roots() -> set[str]:
     except OSError as exc:
         diagnostics.event("transfer.roots_failed", str(exc))
     return roots
+
+
+def _unmounted_desk_disks() -> list[str]:
+    """The BSD names of the desk's disks that hold no partition table, and of its partitions,
+    that are attached and not mounted."""
+    listed = subprocess.run([_DISKUTIL, "list", "-plist", "external", "physical"],
+                            capture_output=True, timeout=_MOUNT_TIMEOUT_S, check=False)
+    if listed.returncode:
+        return []
+    found = []
+    for disk in plistlib.loads(listed.stdout).get("AllDisksAndPartitions", []):
+        for entry in disk.get("Partitions") or [disk]:
+            ident = entry.get("DeviceIdentifier", "")
+            if ident and not entry.get("MountPoint") and \
+                    _vendor_id(ident) == rcp_hid.RODE_VENDOR_ID:
+                found.append(ident)
+    return found
+
+
+def mount() -> None:
+    try:
+        for ident in _unmounted_desk_disks():
+            done = subprocess.run([_DISKUTIL, "mount", ident], capture_output=True, text=True,
+                                  timeout=_MOUNT_TIMEOUT_S, check=False)
+            diagnostics.event("transfer.mount", ident, mounted=done.returncode == 0,
+                              why=done.stderr.strip()[-200:])
+    except (OSError, subprocess.TimeoutExpired, plistlib.InvalidFileException) as exc:
+        diagnostics.event("transfer.mount_failed", str(exc))
 
 
 def name(root: str) -> str:
