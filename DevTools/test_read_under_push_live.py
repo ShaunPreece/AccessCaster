@@ -27,11 +27,13 @@ meters are properties INSIDE the model, so a dump taken while a pad plays legiti
 different numbers. Structure is the thing contamination changes, so structure is what is asserted.
 
 Needs the pad to be reachable over MIDI, which means `systemMidiControl` on - the test turns it on
-and puts it back. Nothing else is written. No one has to be at the desk.
+and puts it back. Without `--pad` it plays the first Toggle sound pad, moving the desk to that
+pad's bank and back: only a sound pad pushes progress, so pad 1 of a bank that starts with a voice
+effect never counts as playing. Nothing else is written. No one has to be at the desk.
 
 Usage:
     python DevTools/test_read_under_push_live.py
-    python DevTools/test_read_under_push_live.py --pad 3 --runs 5
+    python DevTools/test_read_under_push_live.py --pad 3 --runs 5   (pad 3 of the current bank)
 """
 from __future__ import annotations
 
@@ -43,9 +45,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
 import _testkit
+import devices
 import midi_out
 import model_tree
+import pad_shortcuts
 import rcp_read
+import soundpad
 from _desk import push_handle
 from _testkit import check_true
 
@@ -128,7 +133,8 @@ def timed_read():
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pad", type=int, default=1, help="pad to play, 1-based, in the current bank")
+    ap.add_argument("--pad", type=int, help="pad to play, 1-based, in the current bank "
+                                            "(default: the first Toggle sound pad, on its bank)")
     ap.add_argument("--runs", type=int, default=3)
     args = ap.parse_args()
 
@@ -150,6 +156,22 @@ def main() -> int:
                f"({len(misread)} of {len(quiet) // 255} misread: {misread[:5]})")
 
     print("\nREADS WHILE A PAD IS PLAYING")
+    was_bank = None
+    if args.pad is None:
+        pads = pad_shortcuts.refresh_pads()
+        sound = next((i for i in sorted(pads) if pads[i][2] == soundpad.PAD_TYPE_SOUND
+                      and pads[i][3] == soundpad.PLAY_MODE_TOGGLE), None)
+        if sound is None:
+            print("  no Toggle sound pad on this desk: pass --pad for a sound pad on this bank")
+            return 1
+        per_bank = devices.get_active_device().pad.pads_per_bank
+        bank, args.pad = divmod(sound, per_bank)
+        args.pad += 1
+        was_bank = pad_shortcuts.current_bank()
+        print(f"  playing {pads[sound][1]!r}, bank {bank + 1} pad {args.pad}")
+        if was_bank != bank:
+            soundpad.select_bank(bank)
+            time.sleep(0.5)
     with midi_out.midi_enabled() as was_on:
         print(f"  systemMidiControl was {'ON' if was_on else 'OFF'}")
         # Every block below presses a latching pad, so the stop runs however they end: a pad
@@ -187,6 +209,8 @@ def main() -> int:
                     check_true("the pad is stopped again", stop_playing(watch, args.pad))
             finally:
                 midi_out.close()
+                if was_bank is not None:
+                    soundpad.select_bank(was_bank)
 
     return _testkit.finish()
 
