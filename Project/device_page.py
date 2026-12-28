@@ -33,6 +33,10 @@ from desk_labels import (  # what each setting is called, shared with the announ
 # `storageVolumeState` is left out because a recording ticks its free space down throughout.
 HARDWARE_PROPS = frozenset(("recordState", "recordingTotalCount", "systemFirmwareVersion",
                             "wiredConnected") + desk_firmware.UPDATE_PROPS)
+# What Device > Current state and the status bar show from `overview` that no event of the
+# window's own desk state (`native/desk_state`) reports: the pad bank, and a firmware update, which
+# an automatic check (`firmware_auto`) finds with nothing on the window changing.
+SUMMARY_PROPS = frozenset(("selectedBank",) + desk_firmware.UPDATE_PROPS)
 
 
 def read_hardware() -> dict:

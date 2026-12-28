@@ -178,9 +178,9 @@ check("opening Current state reads the desk: free space is never pushed", reads[
 section.state.Hide()
 followed = {type(fn.__self__._read.__self__).__name__: names
             for names, fn in frame.desk.watched}
-check("Hardware, Desk settings and Wireless connections follow what they show, and the summary a "
-      "firmware update", followed,
-      {"StatePage": set(desk_firmware.UPDATE_PROPS),
+check("Hardware, Desk settings and Wireless connections follow what they show, and the summary "
+      "the pad bank and a firmware update", followed,
+      {"StatePage": {"selectedBank", *desk_firmware.UPDATE_PROPS},
        "HardwarePage": set(device_page.HARDWARE_PROPS), "UnitPage": set(device_page.UNIT_SETTING_PROPS),
        "NetworkPage": set(network.PROPS)})
 taken = []

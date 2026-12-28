@@ -11,7 +11,6 @@ state changes, and read from the desk whenever Current state is opened.
 import wx
 import wx.lib.scrolledpanel as scrolled
 
-import desk_firmware
 import desk_labels
 import device_page
 import firmware
@@ -336,9 +335,7 @@ class DeviceSection:
                       Page("network", "Wireless connections", self.network)]
         self._summary_timer = None
         frame.desk.subscribe(self._desk_event)
-        # The status bar's summary names a firmware update the desk offers, and an automatic check
-        # (`firmware_auto`) finds one with nothing on the window changing.
-        for view, names in ((self.state, desk_firmware.UPDATE_PROPS),
+        for view, names in ((self.state, device_page.SUMMARY_PROPS),
                             (self.hardware, device_page.HARDWARE_PROPS),
                             (self.unit, device_page.UNIT_SETTING_PROPS),
                             (self.network, network.PROPS)):
