@@ -10,7 +10,7 @@ The file's format, which the website's guide importer reads as well:
   line in the same block is a line break the reader keeps.
 - `- text` is a list item, a line each; consecutive items need no blank line between them.
 - `* Term` names a term, and the rest of its block is the term's description.
-- A line opening `[Windows] ` or `[Mac] ` is read only on that system, without its mark. A
+- A line opening `[Windows] `, `[Mac] ` or `[Linux] ` is read only there, without its mark. A
   heading can be marked too, so a topic can name each system's keys in its title.
 """
 import re
