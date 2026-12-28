@@ -37,6 +37,11 @@ def find(name: str):
     return None
 
 
+def prepare() -> None:
+    # winmm has no service to start ahead of the first send.
+    pass
+
+
 def open_port(name: str):
     # Windows MIDI Services (midisrv) can stay up with its USB transports unloaded, so the desk is
     # on the bus with no MIDI port; a replug does not bring it back, a restart of the service does.

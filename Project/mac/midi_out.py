@@ -6,6 +6,14 @@ carries no name of its own here, so CoreMIDI names it after the device ("RODECas
 "MIDI function" as Windows does. A handle is an output port of this app's one MIDI client, with the destination it
 sends to. The client lives as long as the process.
 
+A MESSAGE SENT JUST AFTER CoreMIDI's SERVER STARTS IS LOST. The server runs only while some
+client exists, and the first CoreMIDI call of any kind after an idle spell starts it, taking 0.7 to
+1.7 s instead of about 0.015 s. Every path here makes the client before anything else, so the start
+always lands in `MIDIClientCreate`. A press sent up to 0.2 s after a slow create plays
+nothing, with no error from `MIDISend` and no change on the destination to wait for; one sent 1 s
+after always plays. So a slow create is followed by `_SERVER_SETTLE_S` before the client is
+handed out, and `prepare` makes the client early so the app's first press never pays it.
+
 A MIDIPacketList is packed to 4 bytes, so a packet's 64-bit timestamp starts 4 bytes in, straight
 after the list's count; a timestamp of 0 means now.
 """
@@ -14,6 +22,7 @@ from __future__ import annotations
 import ctypes
 import struct
 import threading
+import time
 
 from mac import cf
 
@@ -40,6 +49,10 @@ _DISPLAY_NAME = ctypes.c_void_p.in_dll(_MIDI, "kMIDIPropertyDisplayName")
 
 DESK_PORT = "RODECaster"
 
+# A create slower than this started the server; a create against a running one is about 0.015 s.
+_SERVER_STARTED_S = 0.2
+_SERVER_SETTLE_S = 1.0
+
 _client = ctypes.c_uint32(0)
 _client_lock = threading.Lock()
 
@@ -55,6 +68,7 @@ def _property(endpoint: int, key) -> str:
 
 
 def _destinations():
+    _client_ref()       # first, so a server start is timed and settled there
     for index in range(_MIDI.MIDIGetNumberOfDestinations()):
         endpoint = _MIDI.MIDIGetDestination(index)
         if endpoint:
@@ -75,13 +89,20 @@ def _client_ref() -> int:
     with _client_lock:
         if not _client.value:
             label = cf.cfstring("AccessCaster")
+            started = time.monotonic()
             try:
                 status = _MIDI.MIDIClientCreate(label, None, None, ctypes.byref(_client))
             finally:
                 cf.release(label)
             if status:
                 raise RuntimeError(f"macOS would not let AccessCaster use MIDI (error {status})")
+            if time.monotonic() - started > _SERVER_STARTED_S:
+                time.sleep(_SERVER_SETTLE_S)
         return _client.value
+
+
+def prepare() -> None:
+    _client_ref()
 
 
 def open_port(name: str):

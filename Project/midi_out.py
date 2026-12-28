@@ -24,6 +24,8 @@ RODE's spec; it is marked "verify" and it is not needed.
 
 The platform supplies the ports, with no package and no driver:
   - `DESK_PORT`: the desk's port as that system names it, for `find` and `open_port`.
+  - `prepare()`: readies the system's MIDI service so a first send is not lost. May take a second;
+    never sends anything. Raises RuntimeError when the system refuses MIDI.
   - `ports()`: every MIDI output's name.
   - `find(name)`: the id of the output named `name`, or None.
   - `open_port(name)`: a handle on it. Raises RuntimeError saying what to do when it cannot.
@@ -37,17 +39,29 @@ import sys
 import threading
 import time
 
+import diagnostics
 import write_guard
 
 if sys.platform == "win32":
-    from win.midi_out import DESK_PORT, close_port, find, open_port, ports, send
+    from win.midi_out import DESK_PORT, close_port, find, open_port, ports, prepare, send
 elif sys.platform == "darwin":
-    from mac.midi_out import DESK_PORT, close_port, find, open_port, ports, send
+    from mac.midi_out import DESK_PORT, close_port, find, open_port, ports, prepare, send
 else:
     raise ImportError(f"No MIDI output for {sys.platform}: the Windows one is win/midi_out.py")
 
 PORT_NAME = DESK_PORT
 CC_PLAY_PAD = 35
+
+
+def prepare_in_background() -> None:
+    """Ready the system's MIDI service off the caller's thread, so the first pad shortcut plays at
+    once. A failure is left for the first send to report, which is when a user hears about it."""
+    def run():
+        try:
+            prepare()
+        except Exception as exc:
+            diagnostics.event("midi.prepare_failed", str(exc))
+    threading.Thread(target=run, name="midi prepare", daemon=True).start()
 
 
 def find_port(name: str = PORT_NAME):
