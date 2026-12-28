@@ -30,6 +30,11 @@ _ITERATE_RECURSIVELY = 0x01
 _ITERATE_PARENTS = 0x02
 _CF_NUMBER_SINT32 = 3
 _DISKUTIL = "/usr/sbin/diskutil"
+
+# macOS asks once before an app reads a removable volume, and a refusal stands until it is changed
+# in System Settings.
+REFUSED_HELP = ("Allow AccessCaster to use removable volumes in System Settings, under Privacy "
+                "and Security, Files and Folders.")
 _UNMOUNT_TIMEOUT_S = 30
 
 

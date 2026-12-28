@@ -20,6 +20,8 @@ import diagnostics
 import rcp_hid
 
 # Every device-instance ID of the desk's USB device and its interfaces starts with this.
+REFUSED_HELP = "Security software that blocks or scans removable drives can cause this."
+
 _DESK_USB_PREFIX = f"USB\\VID_{rcp_hid.RODE_VENDOR_ID:04X}&"
 
 _IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x2D1080

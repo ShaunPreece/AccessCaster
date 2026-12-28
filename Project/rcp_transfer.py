@@ -791,6 +791,7 @@ ABSENT = "absent"            # no volume: the letter with no media, or a size-0 
 READY = "ready"              # a `pads` folder whose files read
 EMPTY = "empty"              # a volume that lists, with no `pads` folder at all
 UNREADABLE = "unreadable"    # a volume with a `pads` folder that will not read
+REFUSED = "refused"          # the system will not let this app read the volume at all
 
 
 def _volume_state(root: str) -> tuple[str, str]:
@@ -809,6 +810,8 @@ def _volume_state(root: str) -> tuple[str, str]:
             if not os.path.isdir(os.path.join(root, "pads")):
                 entries = os.listdir(root)
                 return EMPTY, f"no pads folder, {len(entries)} entries at the root"
+    except PermissionError as exc:
+        return REFUSED, str(exc)
     except OSError as exc:
         return ABSENT, str(exc)
     error = _pad_read_error(root)
@@ -841,6 +844,10 @@ def _problem(states: dict) -> str:
         return (f"{wording.OS_NAME} did not show the desk's pad storage as a drive. Check the desk is "
                 "connected directly by USB.")
     for root, (state, detail) in sorted(states.items()):
+        if state == REFUSED:
+            return (f"The desk's pad storage appeared as {desk_drives.name(root)}, but "
+                    f"{wording.OS_NAME} refused AccessCaster access to it. "
+                    f"{desk_drives.REFUSED_HELP}")
         if state == UNREADABLE:
             return (f"The desk's pad storage appeared as {desk_drives.name(root)}, but "
                     f"{wording.OS_NAME} could not read "
@@ -898,6 +905,12 @@ def find_pad_volume(timeout_s: float = 45.0, reissue_remount_every: float = 6.0,
                 empty_since.setdefault(root, now)
             else:
                 empty_since.pop(root, None)
+            if state[0] == REFUSED:
+                # A refusal stands until the user changes it, so waiting out the timeout only
+                # holds the desk in transfer mode for nothing.
+                _last_problem = _problem({root: state})
+                diagnostics.event("transfer.volume_missing", _last_problem)
+                return None
             if state[0] == READY or (empty_ok and state[0] == EMPTY
                                      and now - empty_since[root] >= EMPTY_SETTLE_S):
                 if _transfer_hold > 0:

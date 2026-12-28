@@ -13,6 +13,8 @@ folder too.
     gets a truncated file, and nobody finds out until the pad plays.
   - `dismount(root)`: flush and let go of the volume before the desk takes the media away. True
     when the system let go of it.
+  - `REFUSED_HELP`: the sentence that follows "the system refused access to the pad storage",
+    saying what usually causes it on that system and where to change it.
   - `quiet_errors()`: a context manager in which touching a half-mounted volume raises the error
     the caller catches, never a dialog the user has to find and dismiss. Thread-scoped.
 
@@ -21,11 +23,11 @@ Each platform supplies its own.
 import sys
 
 if sys.platform == "win32":
-    from win.desk_drives import desk_roots, dismount, flush, name, quiet_errors
+    from win.desk_drives import REFUSED_HELP, desk_roots, dismount, flush, name, quiet_errors
 elif sys.platform == "darwin":
-    from mac.desk_drives import desk_roots, dismount, flush, name, quiet_errors
+    from mac.desk_drives import REFUSED_HELP, desk_roots, dismount, flush, name, quiet_errors
 else:
     raise ImportError(f"No desk drive lookup for {sys.platform}: the Windows one is "
                       "win/desk_drives.py")
 
-__all__ = ["desk_roots", "dismount", "flush", "name", "quiet_errors"]
+__all__ = ["REFUSED_HELP", "desk_roots", "dismount", "flush", "name", "quiet_errors"]

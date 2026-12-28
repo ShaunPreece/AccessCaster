@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -98,6 +99,13 @@ find()
 check("a drive that will not read is named, with the error", t.pad_volume_problem(),
       f"The desk's pad storage appeared as G:, but {OS_NAME} could not read it ([WinError 5] Access "
       "is denied). Security software that blocks or scans removable drives can cause this.")
+other["G:\\"] = (t.REFUSED, "[Errno 1] Operation not permitted")
+started = time.monotonic()
+find(timeout_s=5.0)
+check_true("a refused drive ends the wait at once", time.monotonic() - started < 1.0)
+check("and is named, with where to allow it", t.pad_volume_problem(),
+      f"The desk's pad storage appeared as G:, but {OS_NAME} refused AccessCaster access to it. "
+      f"{desk_drives.REFUSED_HELP}")
 other.clear()
 find()
 check("a drive that never got a volume", t.pad_volume_problem(),
@@ -127,6 +135,15 @@ with tempfile.TemporaryDirectory() as root:
     with open(os.path.join(root, "pads", "1", "sound.wav"), "wb") as fh:
         fh.write(b"RIFF")
     check("and one whose audio reads", real_state(root)[0], t.READY)
+if sys.platform != "win32":
+    # A folder this process may not list stands in for a volume the system will not let it read.
+    with tempfile.TemporaryDirectory() as root:
+        os.chmod(root, 0)
+        try:
+            check("a volume the system will not let us read is refused",
+                  real_state(root)[0], t.REFUSED)
+        finally:
+            os.chmod(root, 0o700)
 check("a letter with nothing behind it is absent",
       real_state(os.path.join(tempfile.gettempdir(), "no such volume"))[0], t.ABSENT)
 

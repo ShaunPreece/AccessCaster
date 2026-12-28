@@ -166,5 +166,9 @@ if sys.platform == 'darwin':
             # Asked for the first time a level meter opens a microphone.
             'NSMicrophoneUsageDescription':
                 'AccessCaster reads the level of the audio inputs you choose to meter.',
+            # Asked the first time a pad sound is copied, because the desk's pad storage mounts as
+            # a removable volume. The copy waits on the answer, with the desk in transfer mode.
+            'NSRemovableVolumesUsageDescription':
+                "AccessCaster copies sound pad files to and from your RODECaster's pad storage.",
         },
     )
