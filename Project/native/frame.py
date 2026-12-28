@@ -8,6 +8,10 @@ Keys (on a Mac, Control is the Control key and Command takes Alt's place):
     F5                         read the current section from the desk again
     F12                        check for a new version of AccessCaster
     Command+W                  close the window, on a Mac
+    Command+[, Command+]       the previous or next page or tab, on a Mac, as in Claudio
+
+macOS takes Control+Tab for its own focus movement before any key event reaches the window, so on
+a Mac the two page keys are items in a Go menu, whose key equivalents are seen first.
 
 Arrowing the tree shows each page and leaves the focus in the tree. Selecting a section that has
 pages shows its first page.
@@ -115,6 +119,10 @@ class MainFrame(Speaker, wx.Frame):
         self.status.SetStatusText("Reading the desk.")
 
         self.Bind(wx.EVT_CHAR_HOOK, self._on_key)
+        if sys.platform == "darwin":
+            self._install_go_menu()
+        # The control that had the focus when the window last went to the back.
+        self._last_focus = None
         self.Bind(wx.EVT_CLOSE, self._on_close)
         self.Bind(wx.EVT_ACTIVATE, self._on_activate)
         self.tree.select(0)
@@ -170,6 +178,10 @@ class MainFrame(Speaker, wx.Frame):
         event.Skip()
         if event.GetActive():
             wx.CallAfter(self._activated)
+        else:
+            focus = wx.Window.FindFocus()
+            if focus is not None and focus is not self and self.IsDescendant(focus):
+                self._last_focus = focus
 
     def _activated(self):
         # Another program forcing this window to the front (SetForegroundWindow) activates it
@@ -179,6 +191,7 @@ class MainFrame(Speaker, wx.Frame):
         if shown:
             shown[-1].Raise()
             return
+        self._restore_focus()
         if rode_app.is_open():
             # Back from RODE's app, most likely: what it changed, which the desk never pushes, is
             # read now (`rode_follow.read_now`).
@@ -279,14 +292,55 @@ class MainFrame(Speaker, wx.Frame):
         if target:
             target.SetFocus()
 
-    def _in_tabs(self):
-        """Whether the focus is in a page's tab control, where Ctrl+Tab is the tab control's."""
+    def _restore_focus(self):
+        """Put the focus back where it was when the window went to the back, else on the tree.
+        macOS opens and reopens a wx window with the focus on no control at all, so Tab does
+        nothing until something is clicked."""
+        focus = wx.Window.FindFocus()
+        if focus is not None and focus is not self and self.IsDescendant(focus):
+            return
+        last = self._last_focus
+        if last and last.IsShownOnScreen() and last.IsEnabled():
+            last.SetFocus()
+        else:
+            self.tree.SetFocus()
+
+    def _tabs(self):
+        """The page tab control holding the focus, where Ctrl+Tab steps its tabs, or None."""
         window = wx.Window.FindFocus()
         while window is not None and window is not self:
             if isinstance(window, wx.Notebook):
-                return True
+                return window
             window = window.GetParent()
-        return False
+        return None
+
+    def _install_go_menu(self):
+        go = wx.Menu()
+        forward = go.Append(wx.ID_ANY, "Next page or tab\tRawCtrl+Tab")
+        back = go.Append(wx.ID_ANY, "Previous page or tab\tRawCtrl+Shift+Tab")
+        window = wx.Menu()
+        # Handled by the app, as in the menu bar shown while the window is closed.
+        window.Append(wx.ID_EXIT, f"Quit {APP_TITLE}\tCtrl+Q")
+        bar = wx.MenuBar()
+        bar.Append(go, "&Go")
+        bar.Append(window, "&Window")
+        self.SetMenuBar(bar)
+        self.Bind(wx.EVT_MENU, lambda _event: self._page_key(1), forward)
+        self.Bind(wx.EVT_MENU, lambda _event: self._page_key(-1), back)
+
+    def _page_key(self, step):
+        """Ctrl+Tab (step 1) or Ctrl+Shift+Tab (step -1): the next or previous tab when the focus
+        is in a page's tabs, else the next or previous page of the section."""
+        tabs = self._tabs()
+        if tabs is not None:
+            tabs.AdvanceSelection(step > 0)
+            return
+        in_tree = self.tree.has_focus()
+        self._step_page(step)
+        if in_tree:
+            # Selecting a row from a menu leaves the macOS outline without the focus, and a window
+            # with no focused control gets no keys at all, so it is handed back once the page shows.
+            wx.CallAfter(self.tree.SetFocus)
 
     def _first_focusable(self, window):
         for child in window.GetChildren():
@@ -328,8 +382,13 @@ class MainFrame(Speaker, wx.Frame):
             self.check_updates()
             return
         if (key == wx.WXK_TAB and mods in (PAGE_MOD, PAGE_MOD | wx.MOD_SHIFT)
-                and not self._in_tabs()):
+                and self._tabs() is None):
+            # A page's tabs take Ctrl+Tab themselves on Windows; on a Mac the Go menu has it.
             self._step_page(-1 if mods & wx.MOD_SHIFT else 1)
+            return
+        if (sys.platform == "darwin" and mods == wx.MOD_CONTROL
+                and key in (ord("["), ord("]"))):
+            self._page_key(1 if key == ord("]") else -1)
             return
         if CLOSE_ON_COMMAND_W and key == ord("W") and mods == wx.MOD_CONTROL:
             self.Close()

@@ -1990,6 +1990,15 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   Option+digit types a character, so `MainFrame` steps pages on `MOD_RAW_CONTROL` (the real
   Control key, the same key as `MOD_CONTROL` on Windows) and takes sections on Command+digit there
   (`frame.SECTION_MOD`). A key written as `MOD_CONTROL` is Command on a Mac.
+- **macOS TAKES CONTROL+TAB BEFORE THE WINDOW SEES IT** (measured 28th December 2026): no
+  `EVT_CHAR_HOOK`, no key event and no accelerator fires for it, only a menu item's key
+  equivalent. So on a Mac the page keys are the Go menu's (`MainFrame._install_go_menu`), and
+  Command+[ and Command+] do the same, as in Claudio. A `wx.Notebook` there does not step its own
+  tabs, so `_page_key` does.
+- **A macOS WINDOW WITH NO FOCUSED CONTROL GETS NO KEYS**, Command+digit and F6 included. wx opens
+  and reopens a window that way, and a row selected from a menu leaves the outline without the
+  focus, so `MainFrame._restore_focus` runs on every activation and `_page_key` hands the focus
+  back to the tree.
 - **A USER'S QUIT ON macOS IS THE MENU'S QUIT, NOT THE SESSION ENDING**
   (`TrayApp._on_query_end_session`). Command+Q and the Dock's Quit reach wx as the same question
   as a logout; `tray.quit_asked_by_user` tells them apart by the quit Apple event's reason, which

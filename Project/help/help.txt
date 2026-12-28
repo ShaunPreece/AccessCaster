@@ -57,7 +57,7 @@ The AccessCaster window is simple. On the left is a tree of nine categories, fro
 [Windows] - Alt and 1 to 9 jump to a category.
 [Mac] - Command and 1 to 9 jump to a category.
 [Windows] - Ctrl and Tab, or Ctrl, Shift and Tab, move to the next or previous page in a category. On a page with tabs, they move between the tabs instead.
-[Mac] - Control and Tab, or Control, Shift and Tab, move to the next or previous page in a category. On a page with tabs, they move between the tabs instead.
+[Mac] - Command and ], or Command and [, move to the next or previous page in a category. On a page with tabs, they move between the tabs instead. Control and Tab, or Control, Shift and Tab, do the same, and are in the Go menu.
 - F5 refreshes the category, fetching its current settings from the desk.
 [Windows] - F12 checks for any updates for AccessCaster.
 [Mac] - Command and W closes the window.
