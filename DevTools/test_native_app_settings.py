@@ -22,6 +22,7 @@ from _native_fakes import FakeFrame
 from _testkit import check, check_in, check_true, patched
 from native import app_settings_section, help_section, shortcuts_page
 from version import __version__
+from wording import OS_NAME
 
 app = wx.App()
 
@@ -121,13 +122,13 @@ check("each switch shows its setting", [s.box.GetValue() for s in announcements.
 check("recording's sound is a choice of three, showing the setting",
       (announcements.record_feedback.control.GetCount(),
        announcements.record_feedback.control.GetStringSelection()), (3, "Play a tone"))
-check("the voices are Windows' own, after the default",
+check("the voices are the system's own, after the default",
       [announcements.voice.control.GetString(i)
        for i in range(announcements.voice.control.GetCount())],
-      ["Windows default voice", "David", "Zira"])
+      [f"{OS_NAME} default voice", "David", "Zira"])
 check("the chosen voice is selected", announcements.voice.control.GetSelection(), 2)
 check("no outputs refuses a choice and says why", announcements._no_choice("outputs"),
-      "Windows reported no outputs to this computer, so there is nothing to choose.")
+      f"{OS_NAME} reported no outputs to this computer, so there is nothing to choose.")
 check("the volume is read in percent", announcements.volume._value_words(), "60 percent")
 
 # ---- the report after an update --------------------------------------------------------------
@@ -257,6 +258,18 @@ check_true("no topic is empty", all(text for _k, _t, text in topics))
 check_true("no heading line reaches the text", not any(line.startswith("#")
                                                        for _k, _t, text in topics
                                                        for line in text.splitlines()))
+for system, other in (("Windows", "Mac"), ("Mac", "Windows")):
+    marked = help_section.topics(system=system)
+    every_line = [line for _k, title, text in marked for line in [title, *text.splitlines()]]
+    check_true(f"{system}'s help keeps no mark", not any(help_section._MARK.match(line)
+                                                         for line in every_line))
+    check("and has every topic, once", [key for key, _t, _x in marked], keys)
+mac = dict((key, text) for key, _title, text in help_section.topics(system="Mac"))
+windows = dict((key, text) for key, _title, text in help_section.topics(system="Windows"))
+check_true("a Mac line reaches only the Mac", "Option, Shift and Command" in mac["app-settings"]
+           and "Option, Shift and Command" not in windows["app-settings"])
+check_true("a Windows line reaches only Windows", "Windows and B" in windows["getting-around-the-app"]
+           and "Windows and B" not in mac["getting-around-the-app"])
 
 _a11y.check_windows("App settings")
 sys.exit(_testkit.finish())

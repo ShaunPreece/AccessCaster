@@ -28,7 +28,7 @@ import wording
 
 def read_announce() -> dict:
     """Every announcement setting, and the voices and outputs this computer offers."""
-    lists = speech.sapi_lists()
+    lists = speech.speech_lists()
     return {"ok": True, "on": speech.enabled.is_set(), "levels": announcer.levels_on,
             "mute_tones": announcer.mute_tones, "record_feedback": announcer.record_feedback,
             "remember": announcer.remember,
@@ -80,7 +80,7 @@ def _available() -> dict:
     because we failed to enumerate would be the wrong way round."""
     out = {}
     try:
-        lists = speech.sapi_lists()
+        lists = speech.speech_lists()
         # Only offer a list we actually got. Over Remote Desktop, SAPI enumeration fails with
         # 0x80045039 and both come back empty, and an empty list must NOT be read as "this
         # computer has no voices, so refuse the setting" - it means we could not tell.
@@ -177,10 +177,10 @@ def keep_in_tray() -> bool:
 
 def action_set_keep_in_tray(on: bool) -> dict:
     if on is None:
-        return {"ok": False, "message": "Say whether to keep running in the tray or not."}
+        return {"ok": False, "message": f"Say whether to keep running in {wording.TRAY} or not."}
     settings_file.update(keep_in_tray=bool(on))
     return {"ok": True, "keep_in_tray": bool(on),
-            "message": ("Closing the window will leave AccessCaster running in the tray." if on
+            "message": (f"Closing the window will leave AccessCaster running in {wording.TRAY}." if on
                         else "Closing the window will quit AccessCaster.")}
 
 

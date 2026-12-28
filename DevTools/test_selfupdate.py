@@ -32,7 +32,7 @@ from _testkit import check, check_true, patched
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from selfupdate import check as checks
-from selfupdate import checker, downloader, indexfile, phrases, restart, signing
+from selfupdate import checker, downloader, indexfile, phrases, signing
 from selfupdate.versions import UpdateVersion
 from version import HISTORY, __version__
 
@@ -146,10 +146,17 @@ document = index_json()
 files = {}
 
 
+# Any published platform: the round trip is the same for each, and the machine running this may
+# have none.
+PLATFORM = "windows-x64"
+# The window's checks run as they do on a system with a published build, whatever runs this.
+checks.PLATFORM = PLATFORM
+
+
 def serve(doc, sig):
     files.clear()
-    files[checks.index_url(running)] = doc
-    files[checks.signature_url(running)] = sig
+    files[checks.index_url(running, PLATFORM)] = doc
+    files[checks.signature_url(running, PLATFORM)] = sig
 
 
 def get(url):
@@ -158,18 +165,22 @@ def get(url):
 
 serve(document, private.sign(document))
 check("a signed newer index is offered",
-      checker.run(running, "", get=get, public_key_hex=key_hex).verdict, checks.AVAILABLE)
+      checker.run(running, "", get=get, public_key_hex=key_hex,
+                   platform=PLATFORM).verdict, checks.AVAILABLE)
 serve(document + b" ", private.sign(document))
 check("one changed byte fails it",
-      checker.run(running, "", get=get, public_key_hex=key_hex).verdict, checks.COULD_NOT_CHECK)
+      checker.run(running, "", get=get, public_key_hex=key_hex,
+                   platform=PLATFORM).verdict, checks.COULD_NOT_CHECK)
 serve(document, Ed25519PrivateKey.generate().sign(document))
 check("another key's signature is refused",
-      checker.run(running, "", get=get, public_key_hex=key_hex).verdict, checks.COULD_NOT_CHECK)
+      checker.run(running, "", get=get, public_key_hex=key_hex,
+                   platform=PLATFORM).verdict, checks.COULD_NOT_CHECK)
 serve(document, private.sign(document))
 check("the skip holds over the whole round trip",
-      checker.run(running, "2.64.0", get=get, public_key_hex=key_hex).verdict, checks.SKIPPED)
+      checker.run(running, "2.64.0", get=get, public_key_hex=key_hex,
+                   platform=PLATFORM).verdict, checks.SKIPPED)
 asked = []
-checker.run(running, "", get=lambda u: asked.append(u), public_key_hex="")
+checker.run(running, "", get=lambda u: asked.append(u), public_key_hex="", platform=PLATFORM)
 check("no key means no request is even made", asked, [])
 checker.run(running, "", get=lambda u: asked.append(u), public_key_hex=key_hex, platform=None)
 check("no published platform means no request is made", asked, [])
@@ -263,7 +274,8 @@ sentences = [phrases.confirm_title("2.64.0"),
              phrases.CONFIRM_AFTER, phrases.CHECKING, phrases.DOWNLOADING,
              phrases.CHECKING_STAGE, phrases.READY_STAGE, phrases.CANCELLED_DOWNLOAD,
              phrases.COULD_NOT_DOWNLOAD, phrases.WRONG_CHECKSUM, phrases.COULD_NOT_CHECK,
-             phrases.CANNOT_CHECK, phrases.ALREADY_CHECKING, phrases.OFFER_CHANGED,
+             phrases.CANNOT_CHECK, phrases.NOT_PUBLISHED_HERE, phrases.ALREADY_CHECKING,
+             phrases.OFFER_CHANGED,
              phrases.not_back("2.64.0", 3), phrases.up_to_date("2.63.0"),
              phrases.skipped("2.64.0"), phrases.just_updated("2.64.0"),
              phrases.update_did_not_take("2.63.0", r"C:\x\AccessCasterSetup-v2.64.0.exe"),
@@ -314,7 +326,6 @@ def wait_for(stage, within=3.0):
 offered = offer_of()
 found = checks.CheckResult(checks.AVAILABLE, offered)
 launched = []
-registered = []
 
 
 def fake_download(offer, folder, open_url=None, watcher=None):
@@ -325,8 +336,7 @@ def fake_download(offer, folder, open_url=None, watcher=None):
 with patched((checker, {"run": lambda running, skipped: found}),
              (signing, {"is_configured": lambda key=None: True}),
              (downloader, {"download": fake_download}),
-             (app_updates.subprocess, {"Popen": lambda *a, **k: launched.append((a, k))}),
-             (restart, {"register": lambda: registered.append(True) or True})):
+             (app_updates.install_handoff, {"start": launched.append})):
     reset()
     reply = app_updates.check_now()
     offer = reply.get("offer") or {}
@@ -339,10 +349,8 @@ with patched((checker, {"run": lambda running, skipped: found}),
     check("the job reaches ready", (wait_for("ready") or {}).get("stage"), "ready")
     check("nothing is launched until the window says proceed", launched, [])
     check("proceed starts the installer", app_updates.proceed()["ok"], True)
-    args = launched[0][0][0] if launched else []
-    check("silently, restarting the app, never rebooting", args[1:],
-          ["/VERYSILENT", "/RESTARTAPPLICATIONS", "/NORESTART"])
-    check_true("the restart is registered before the hand-off", registered)
+    check_true("with the downloaded installer", len(launched) == 1 and launched[0].endswith(
+        downloader.file_name_for("2.64.0")))
     check_true("and the next launch is told what to look for",
                settings_file.load().get(app_updates._INSTALLING_KEY, "").startswith("2.64.0|"))
 
@@ -371,6 +379,9 @@ with patched((checker, {"run": lambda running, skipped: found}),
 with patched((signing, {"is_configured": lambda key=None: False})):
     check("a build with no key says so", app_updates.check_now().get("message"),
           phrases.CANNOT_CHECK)
+with patched((checks, {"PLATFORM": None})):
+    check("a system with no published build says so", app_updates.check_now().get("message"),
+          phrases.NOT_PUBLISHED_HERE)
 
 print("\nTHE REPORT FROM THE FAR SIDE OF THE RESTART")
 reset()
@@ -397,8 +408,7 @@ app_updates.request_decision()
 check("the tray's request is taken once", (app_updates.take_request(), app_updates.take_request()),
       (True, False))
 
-print("\nTHE RESTART AND THE INSTALLER")
-check("a source run never registers a restart", restart.register(), False)
+print("\nTHE INSTALLER")
 iss = (REPO / "ProjectBuilds" / "installer.iss").read_text(encoding="utf-8")
 check_true("a silent update never touches the firewall rule, which would raise UAC",
            "not WizardSilent and FirewallRuleAdded" in iss)

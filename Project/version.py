@@ -126,6 +126,12 @@ HISTORY = [
          "the first time starts with the first mic's processing and mic settings, so linking no "
          "longer changes how it sounds. Auto gain and the level check are not offered on a pair. "
          "Thanks to Jose, who reported it."),
+        ("Restoring a profile or backup",
+         "Restoring now puts back the USB input mode before the faders, so a profile saved in "
+         "Expanded brings Game, Music, A and B back onto their faders. Empty faders and linked mic "
+         "pairs now come back too, and each channel keeps its processing when a restore moves it. "
+         "Anything a restore cannot put back is named in its result instead of being skipped "
+         "silently."),
     ]),
 
     ("3.3.1", [

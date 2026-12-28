@@ -573,8 +573,8 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   **WINDOWS' AUDIO IS GUARDED THE SAME WAY** (5th October 2026). Moving the default output,
   enabling or disabling an endpoint, and setting an endpoint's level or mute all raise in an
   offline test through `write_guard.refuse_in_tests`: every endpoint change goes through
-  `virtual_devices._policy`, and the level and mute setters call it first. A new Windows audio
-  write must do the same. Without it, `test_announcer_reconnect`'s reconnects ran the real
+  `win/virtual_devices._policy`, and the level and mute setters in `meters` call it first. A new
+  audio write, on any platform, must do the same. Without it, `test_announcer_reconnect`'s reconnects ran the real
   `_virtual_devices_follow` and moved Shaun's screen reader between the laptop and the desk.
 
   **A SETTLED QUESTION DOES NOT KEEP ITS PROBE** (Shaun, 30th August 2026: "if we really want to
@@ -653,12 +653,13 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   early in summer. Measured 29th August 2026 against four made-to-order takes.
 - **`systemDateTimezone` does NOT move that stamp** (44, 0 and 12 all gave the same UTC second), so
   it is a touchscreen display setting and an index cannot be checked from here.
-- **`flush_volume` MUST really flush.** It calls `FlushFileBuffers` on the volume's device handle
+- **`desk_drives.flush` MUST really flush.** It calls `FlushFileBuffers` on the volume's device handle
   now (milliseconds) instead of launching PowerShell (1.2-2.3 s per pad), and falls back to the
   PowerShell path if the handle will not open. A flush that silently does nothing leaves a pad's
   audio in Windows' cache and the desk gets a truncated file, which nobody discovers until the pad
   is pressed. `DevTools/test_flush_verify_live.py` is the licence: write, LEAVE transfer mode,
-  re-enter, read back, compare md5.
+  re-enter, read back, compare md5. On macOS it is `sync_volume_np` with FULLSYNC and WAIT, which
+  returns once the data is on the media; `os.sync` alone only starts the writes.
 - **`rcp_transfer.transfer_session()` makes `set_transfer_mode(False)` a no-op while held.** That is
   the point - the per-pad code keeps its own enter/exit calls and they stop taking effect - but it
   means any new code that genuinely needs the volume unmounted mid-batch will not get it. The hold
@@ -1534,18 +1535,19 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   empty listing for the truth backs up nothing. A wait that gives up says which state it saw
   (`pad_volume_problem`, logged as `transfer.volume_missing`), and every message uses it.
 - **The pad volume is the drive on the DESK'S OWN USB DEVICE, found by hardware
-  (`desk_drives.on_desk`), never by what is on it.** A USB stick holding a copy of the pad folder
+  (`desk_drives.desk_roots`), never by what is on it.** A USB stick holding a copy of the pad folder
   passes every content test, and taking it sends uploads to it and lets the tidy delete its files.
   Do not go back to judging by timing (the drive that appears after entry): the desk's letter stays
   assigned out of transfer mode as an empty drive, and after an exit it can linger over 60 s still
   listing `pads` from cache, so a before-and-after comparison counts the desk's own letter as
   somebody else's and refuses it. A desk left in transfer mode needs no exit first; its volume is
   simply found. Inside a `transfer_session` every find returns the session's first root.
-- **Wrap pad-volume I/O in `rcp_transfer.quiet_drive_errors`.** A half-mounted removable volume makes
+- **Wrap pad-volume I/O in `desk_drives.quiet_errors`.** A half-mounted removable volume makes
   Windows raise a MODAL "There is a problem with this drive" box on our behalf, for a condition we
   already retry and already report better. Shaun has to find and dismiss it with a screen reader.
-  Thread-scoped on purpose: never swap it for process-wide `SetErrorMode`.
-- **EVERY TRANSFER-MODE EXIT DISMOUNTS THE PAD VOLUME FIRST** (`rcp_transfer.dismount_volume`, from
+  Thread-scoped on purpose: never swap it for process-wide `SetErrorMode`. macOS raises no such
+  dialog, so its half does nothing.
+- **EVERY TRANSFER-MODE EXIT DISMOUNTS THE PAD VOLUME FIRST** (`desk_drives.dismount`, from
   `_set_transfer_mode_raw`): flush, lock, `FSCTL_DISMOUNT_VOLUME`. The exit pulls the media without
   warning, and otherwise Windows keeps its mount, cached FAT and free-space bitmap included, across
   the desk's own changes to the disk. A FAT_FILE_SYSTEM bugcheck (0x23, in
@@ -1554,7 +1556,8 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   dismounts. **The volume arrives with its boot-sector dirty byte (0x41) already set**, with nothing
   written and after a clean dismount (Pro II, fw 1.7.6), so the "There's a problem with this drive"
   notification is the desk's doing, and the dismount does not stop it. Do not clear the byte: the
-  desk appears to keep its own side mounted.
+  desk appears to keep its own side mounted. On macOS the dismount is `diskutil unmount`, forced
+  when a file is held open, and a volume pulled while mounted shows "Disk Not Ejected Properly".
 
 ## CallMe
 
@@ -1959,7 +1962,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   installer cuts the sentence off. No `proceed` within `PROCEED_WITHIN_S` installs nothing.
 - **THE APP DOES NOT EXIT ITSELF TO INSTALL.** Setup's Restart Manager closes it (the tray answers
   WM_QUERYENDSESSION and WM_ENDSESSION) and `/RESTARTAPPLICATIONS` brings it back with `--updated`,
-  registered by `restart.register` just before. The restart opens the window, which the install
+  registered by `win/install_handoff.register_restart` just before. The restart opens the window, which the install
   closed, and App settings there takes the update's report.
 - **A SESSION END ENDS THE PROCESS AT ONCE** (`TrayApp._end_now`: the service stopped, then
   `os._exit`). It never goes through Quit's dialog unwinding: the update's own dialog is always
@@ -1967,7 +1970,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   process alive, so Setup could not replace it. Quit itself gives the dialogs
   `DIALOGS_END_WITHIN_S`, then ends the process the same way. **`installer.iss` has
   `CloseApplications=force`**, so a copy that still does not close (3.0.0 among them) is ended by
-  Setup rather than left for the user to answer an error. `test_native_update_quit` runs each
+  Setup rather than left for the user to answer an error. `test_win_update_quit` runs each
   case in a child process with the real exit.
 - **`/VERYSILENT`, never `/SILENT`**: under `/SILENT` Setup's progress window takes focus on its
   Cancel button and a Space cancels the install. **And the installer must not prompt during a
@@ -1983,9 +1986,26 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 
 ## Native window
 
+- **ON macOS wx READS COMMAND AS `MOD_CONTROL`.** Command+Tab is the system's app switcher and
+  Option+digit types a character, so `MainFrame` steps pages on `MOD_RAW_CONTROL` (the real
+  Control key, the same key as `MOD_CONTROL` on Windows) and takes sections on Command+digit there
+  (`frame.SECTION_MOD`). A key written as `MOD_CONTROL` is Command on a Mac.
+- **macOS TAKES CONTROL+TAB BEFORE THE WINDOW SEES IT** (measured 28th December 2026): no
+  `EVT_CHAR_HOOK`, no key event and no accelerator fires for it, only a menu item's key
+  equivalent. So on a Mac the page keys are the Go menu's (`MainFrame._install_go_menu`), and
+  Command+[ and Command+] do the same, as in Claudio. A `wx.Notebook` there does not step its own
+  tabs, so `_page_key` does.
+- **A macOS WINDOW WITH NO FOCUSED CONTROL GETS NO KEYS**, Command+digit and F6 included. wx opens
+  and reopens a window that way, and a row selected from a menu leaves the outline without the
+  focus, so `MainFrame._restore_focus` runs on every activation and `_page_key` hands the focus
+  back to the tree.
+- **A USER'S QUIT ON macOS IS THE MENU'S QUIT, NOT THE SESSION ENDING**
+  (`TrayApp._on_query_end_session`). Command+Q and the Dock's Quit reach wx as the same question
+  as a logout; `tray.quit_asked_by_user` tells them apart by the quit Apple event's reason, which
+  only a logout, restart or shutdown carries. Without it Command+Q exits at once, mid-restore.
 - **THE TRAY ICON IS ADDED AGAIN ON `TaskbarCreated`** (`tray.TrayApp._on_taskbar_created`). Explorer's
   restart removes every notification icon, and without it the app runs on with Quit and its menu
-  out of reach. `test_tray_icon` checks it.
+  out of reach. `test_win_tray` checks it.
 - **THE WINDOW BELONGS TO THE TRAY, AND CLOSING IT HIDES IT** (`MainFrame._on_close` vetoes; only
   Quit's `Close(force=True)` destroys it). It is built the first time it is wanted, never at
   sign-in. On close the window hides BEFORE its page, so Windows records the focused control as it
@@ -2039,12 +2059,19 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   runs (`hotkeys._FOREGROUND_COMMANDS`); `SendMessageTimeout` keeps it running while the wx thread
   shows the window, then `app_window.raise_window` raises it from the handler. A second launch hands
   its own right over with `AllowSetForegroundWindow` before posting `WM_OPEN_WINDOW`.
-- **NOTHING IN `native/` OUTSIDE `native/win/` CALLS A WINDOWS API.** Screen reader speech and
-  control descriptions go through `native.announce` and `native.a11y`, which import the platform's
-  own. Import `native.win` directly, or add a Win32 call to a page, and a port to another platform
-  has to hunt for it. The Categories tree is a `wx.TreeCtrl` on purpose: on Windows it is the
-  native tree view, where `wx.dataview.DataViewTreeCtrl` is a control wx draws itself. A port to
-  macOS swaps it, because there the roles reverse.
+- **NOTHING IN `native/` OUTSIDE `native/win/` AND `native/mac/` CALLS A SYSTEM API.** Screen
+  reader speech and control descriptions go through `native.announce` and `native.a11y`, which
+  import the platform's own. Import `native.win` directly, or add a Win32 call to a page, and the
+  Mac has to hunt for it.
+- **THE CATEGORIES TREE AND THE SLIDER ARE A DIFFERENT wx CLASS ON EACH PLATFORM**
+  (`native.category_tree.CategoryTree`, `native.slider.SliderCtrl`), so each is the control the
+  screen reader can use. On Windows the tree is `wx.TreeCtrl`, the native tree view, where
+  `wx.dataview` draws its own, and the slider is drawn by the app (below). **On macOS the roles
+  reverse:** VoiceOver cannot enter a `wx.TreeCtrl` or a drawn control, and operates
+  `wx.dataview.DataViewCtrl` (an NSOutlineView) and `wx.Slider` (an NSSlider) like any Mac
+  control (24th November 2026, `DevTools/probe_mac_voiceover.py`). Reach the tree only through
+  `CategoryTree`'s own methods, never a wx tree call, or the other platform's breaks. Every other
+  control the window uses is the system's own on both.
 - **NO `wx.Simplebook` OR `wx.Notebook` TO SWITCH THE PAGES.** Both move the focus into each page
   they show, which pulls it out of the Categories tree on every arrow press. `MainFrame._show`
   shows and hides the pages itself.
@@ -2104,11 +2131,13 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 - **A NATIVE CONTROL'S DESCRIPTION COMES FROM `native.a11y.describe`**, an MSAA override of the
   description and value only. Override anything else (name, role, state) and the control stops
   reading as the native control it is.
-- **EVERY SLIDER IS `native.slider.SliderCtrl`, NEVER `wx.Slider`.** JAWS reads the native Windows
-  slider from its own position, as a percent of its range, and ignores the value text it is given,
-  so "-20 decibels" is heard as "67 percent". `SliderCtrl` is drawn by the app, so every screen
-  reader reads its value text. Its keys follow the ARIA slider pattern (Up and Right raise it), and
-  it handles Tab, Ctrl+Tab and Enter itself because it takes every key to get the arrows.
+- **EVERY SLIDER IS `native.slider.SliderCtrl`, NEVER `wx.Slider` DIRECTLY.** JAWS reads the
+  native Windows slider from its own position, as a percent of its range, and ignores the value
+  text it is given, so "-20 decibels" is heard as "67 percent". On Windows `SliderCtrl` is drawn by
+  the app, so every screen reader reads its value text; on macOS it is `wx.Slider`. Its keys follow
+  the ARIA slider pattern (Up and Right raise it) and move by the line and page sizes the app sets,
+  on both. The drawn one handles Tab, Ctrl+Tab and Enter itself because it takes every key to get
+  the arrows.
 - **ON WINDOWS A SLIDER IS A UIA SLIDER WITH NO MSAA OF ITS OWN** (`native.win.uia_slider`, through
   `a11y.slider`). Give it a wx.Accessible and JAWS reads it through MSAA, where Up and Down speak the
   value from before the key, so arrowing back never seems to land where it started; Left and Right,
@@ -2422,17 +2451,17 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 - **A FAILED READ MUST SAY SO, not leave old numbers looking live.**
 
 - **AUTOSTART IS ONE REGISTRY VALUE WRITTEN BY TWO THINGS THAT CANNOT SHARE CODE**, and nothing at
-  runtime would notice them drifting: `ProjectBuilds/installer.iss` and `Project/autostart.py` must
+  runtime would notice them drifting: `ProjectBuilds/installer.iss` and `Project/win/autostart.py` must
   agree on the key, the value NAME and the command. A different name breaks the installer's
   `uninsdeletevalue`, so an uninstall leaves a Run entry pointing at a deleted exe - a startup error
-  every login with nothing left to turn it off. `DevTools/test_autostart.py` reads the `.iss` and
+  every login with nothing left to turn it off. `DevTools/test_win_autostart.py` reads the `.iss` and
   asserts it. **HKCU, never HKLM**: only one copy runs per PC (`instance.py`), so a machine-wide
   entry starts the app for every account and all but the first are refused (seen with one user at
   the console and another over Remote Desktop).
   **RENAMING THE APP MEANS MIGRATING WHAT LIVES ON THE USER'S MACHINE UNDER THE OLD NAME**: the Run
   value (two entries naming one exe start the app twice at sign-in), the Start Menu group and the
   desktop shortcut (Inno writes the new ones beside the old), each removed by `installer.iss` on
-  every install, NOT gated on the tasks the user ticks, and by `autostart.py` for the Run value. The
+  every install, NOT gated on the tasks the user ticks, and by `win/autostart.py` for the Run value. The
   "Access Caster" to "AccessCaster" migration is retired, both users being past it (5th November
   2026). **`UsePreviousGroup=no` stays**: Inno otherwise reuses the group name the machine
   remembers, and a renamed build writes its shortcuts into a folder still called by the old name.
@@ -2445,7 +2474,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   app's: measured, the foreground two seconds after the call was still AccessCaster. A window you
   were not moved to is indistinguishable from nothing having happened, and that is exactly how it
   was reported. Windows will not let a background process take the foreground unaided, so
-  `folders._open_folder_focused` borrows the input state of the window that has it
+  `win/folders.open_focused` borrows the input state of the window that has it
   (`AttachThreadInput`). Match the window on a title PREFIX: Explorer sets the folder name first and
   appends " - File Explorer" a moment later, so an equality test passes or fails on how fast the
   poll got there. Failing to focus is NOT failing to open, so everything after `startfile` swallows
@@ -2503,8 +2532,8 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 - **Default to a CAPTURE endpoint.** With no stream chosen the meter defaulted to the PLAYBACK
   endpoint, so it measured this PC's own screen reader instead of the mic. "Microphone (...
   Main Stereo)" is the desk's OUTPUT mix; label devices by direction.
-- **A capture endpoint reads 0.0 until something opens it.** `meters._EngineWaker` is that something,
-  started by every `meters.Meter` on a capture endpoint; holding the stream open with `ffmpeg -f
+- **A capture endpoint reads 0.0 until something opens it.** `win/meters._EngineWaker` is that something,
+  started by every `win/meters.EndpointReader` on a capture endpoint; holding the stream open with `ffmpeg -f
   dshow` reads 42 percent where a bare meter reads 0.0. Over Remote Desktop no desk endpoint exists,
   so a waker that never starts is invisible there.
 - **The clip threshold must be scaled by an INPUT's LIVE volume ceiling, and never an output's.**
@@ -2528,7 +2557,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 - **`meters.Watcher` must record a mid-loop exception.** It once died silently, so a broken run was
   summarised as a QUIET CHANNEL. A run is in progress if EITHER the watcher or the isolation exists,
   and each run's end-timer carries its run number.
-- **`meters.Meter.peak` ASKS ITS ENDPOINT'S STATE EVERY `PRESENT_CHECK_S` AND RAISES ONCE IT IS
+- **`win/meters.EndpointReader.peak` ASKS ITS ENDPOINT'S STATE EVERY `PRESENT_CHECK_S` AND RAISES ONCE IT IS
   GONE.** The endpoint meter does not raise when Windows removes the endpoint (a USB mode change
   re-enumerates the desk): it reads 0 for as long as it is gone. Without the check a `Watcher` sits
   on the dead endpoint, and the clip warning's supervisor, which reopens only a watcher that has
@@ -2898,6 +2927,10 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 
 ## The app's lifecycle, and why it cannot be reasoned about from outside
 
+- **EVERY HANDLE ON THE DESK MUST OPEN ALONGSIDE THE OTHERS** (`rcp_hid` calls the platform's
+  `hid_access.share_devices` at import). hidapi opens a device exclusively on macOS by default,
+  and the listener holds the control interface open while each request opens it again, so on a
+  Mac without it every request after the listener fails.
 - **INTERVALS AND DEADLINES USE `time.monotonic()`.** A clock change makes wall-clock arithmetic
   fire a timeout early or never. `time.time()` is only for a time shown to a person (`read_at`).
 - **EACH ANNOUNCER LOOP CARRIES A GENERATION (`announcer._loop_gen`)** and leaves as soon as it is not the
@@ -2936,7 +2969,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   the LAST one is muted or faded down. That is why it can look like one particular fader is special:
   it is simply the only one in play. Worth knowing when a user reports silent monitors, because
   blind the cause is invisible and the obvious fix (mute the mic you are using) does not work.
-- **ONE COPY PER PC, AND THE LOCK IS A `Global\` NAMED MUTEX** (`instance.claim`), which every
+- **ONE COPY PER PC, AND THE LOCK IS A `Global\` NAMED MUTEX** (`win/instance.claim`), which every
   Windows session sees. The rest of the app belongs to ONE session, so a second signed-in account
   is REFUSED rather than served: the announcer speaks into the session that started it, the global
   shortcuts are registered there, the tray icon lives there and the settings written are that
@@ -3246,8 +3279,10 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   going out on air. Decided in ONE place, `commands.speaks_by_default`, so the shipped set and a
   hand-added shortcut agree. Bank changes still speak (where you are is not audible) and failures
   speak whatever the flag says.
-- **THE APP'S MODIFIER CHORD IS CTRL+ALT+SHIFT, AND IT IS ONE CHORD FOR EVERYTHING** (Shaun, 2nd
-  September 2026: "having 2 different chords isn't good"). It was Ctrl+Alt+Windows until the pad
+- **THE APP'S MODIFIER CHORD IS ONE CHORD FOR EVERYTHING** (Shaun, 2nd September 2026: "having 2
+  different chords isn't good"), the platform's `DEFAULT_MODS`: Ctrl+Alt+Shift on Windows, and
+  Option+Shift+Command on a Mac, where Control+Option is VoiceOver's own key and
+  Control+Shift+Command with 3, 4 or 5 takes a screenshot. It was Ctrl+Alt+Windows until the pad
   scheme needed the NUMBER ROW, which that chord could not have. **The holder was NOT Windows**,
   though Windows does own Win+digit for the taskbar: `Ctrl+Alt+Win+digit` is not a Windows shortcut
   at all, and on Shaun's PC it was `InstaAccess.exe`, his own webcam project, using it for camera
@@ -3295,7 +3330,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   stale map silently fires a stranger's voice effect onto a live mic.
 - **`shortcuts.manager()` is LAZY.** Importing a module must never register a system-wide hotkey.
   Only `service.start` asks, and never for a DevTools run.
-- **`test_hotkeys.py` PRESSES NO KEYS, AND MUST NOT AGAIN.** It fires shortcuts by posting
+- **`test_win_hotkeys.py` PRESSES NO KEYS, AND MUST NOT AGAIN.** It fires shortcuts by posting
   WM_HOTKEY to the pump. Injected presses proved only that Windows delivers a registered key, which
   any real press shows, and a run killed between a press and its release left Ctrl and Shift held
   down system-wide on the machine in use. `DevTools/press_keys.py` uses `keybd_event`, not
@@ -3406,7 +3441,8 @@ shared one; a new copy is how they drifted apart the first time.
   rather than an opt-in call because an opt-in is what a new test forgets. The probes and the
   capture tools are not tests and keep the real data dir, which is the point of running them.
 - **A `test_native_*` SUITE RUNS ON A DESKTOP OF ITS OWN** (`_bootstrap._own_desktop`, keyed on
-  the name). A modal dialog activates as it opens, and on the user's desktop it takes their
+  the name: `_WINDOW_SUITES`, so a window suite renamed out of `test_native_` must be added
+  there). A modal dialog activates as it opens, and on the user's desktop it takes their
   keyboard focus; on the `AccessCasterTests` desktop it can never be the foreground window, and its
   modal loop runs unchanged. `SetThreadDesktop` refuses a thread that already owns a window, so the
   move must stay ahead of the wx import. A window suite checks its windows through wx only, never

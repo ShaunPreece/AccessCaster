@@ -12,7 +12,7 @@ THE RULES THIS PINS:
   * the remount is re-sent at the short interval only while the desk's drive has no volume.
 
 No device and no drives: the drive scan, the desk lookup and the volume check are stubbed. The live
-lookup is `desk_drives.on_desk`, run by DevTools/test_desk_drives_live.py.
+lookup is `desk_drives.desk_roots`, run by DevTools/test_desk_drives_live.py.
 
     python DevTools/test_pad_volume.py
 """
@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,16 +30,19 @@ import _testkit
 import desk_drives
 import rcp_transfer as t
 from _testkit import check, check_true
+from wording import OS_NAME
 
 mounted: set[str] = set()            # drives holding a readable `pads` folder
 desk: set[str] = {"F:\\", "G:\\"}    # drives on the desk's USB device
 other: dict = {}                     # root -> (state, detail) for a drive in any other state
 remounts: list = []
 real_state = t._volume_state
-t._drive_roots = lambda: ["E:\\", "F:\\", "G:\\"]
 t._volume_state = lambda root: ((t.READY, "") if root in mounted
                                 else other.get(root, (t.ABSENT, "size 0")))
-desk_drives.on_desk = lambda roots: {r for r in roots if r in desk}
+desk_drives.desk_roots = lambda: set(desk)
+desk_drives.name = lambda root: root[:2]   # the roots here are Windows drives
+mount_asks: list = []
+desk_drives.mount = lambda: mount_asks.append(1)
 t.remount_pad_storage = lambda: remounts.append(1)
 
 
@@ -64,6 +68,8 @@ print("WITH NO DESK DISK, NOTHING IS TAKEN")
 desk.clear()
 mounted.update({"E:\\", "F:\\"})
 check("no desk disk, no pad volume", find(), None)
+check("and the system is asked to mount the desk's storage", len(mount_asks) >= 1, True)
+mount_asks.clear()
 desk.update({"F:\\", "G:\\"})
 mounted.clear()
 
@@ -95,16 +101,23 @@ print("A WAIT THAT GIVES UP SAYS WHY")
 other["G:\\"] = (t.UNREADABLE, "[WinError 5] Access is denied")
 find()
 check("a drive that will not read is named, with the error", t.pad_volume_problem(),
-      "The desk's pad storage appeared as G:, but Windows could not read it ([WinError 5] Access "
+      f"The desk's pad storage appeared as G:, but {OS_NAME} could not read it ([WinError 5] Access "
       "is denied). Security software that blocks or scans removable drives can cause this.")
+other["G:\\"] = (t.REFUSED, "[Errno 1] Operation not permitted")
+started = time.monotonic()
+find(timeout_s=5.0)
+check_true("a refused drive ends the wait at once", time.monotonic() - started < 1.0)
+check("and is named, with where to allow it", t.pad_volume_problem(),
+      f"The desk's pad storage appeared as G:, but {OS_NAME} refused AccessCaster access to it. "
+      f"{desk_drives.REFUSED_HELP}")
 other.clear()
 find()
 check("a drive that never got a volume", t.pad_volume_problem(),
-      "The desk's pad storage drive, F:, G:, stayed empty in Windows.")
+      f"The desk's pad storage drive, F:, G:, stayed empty in {OS_NAME}.")
 desk.clear()
 find()
 check("no desk drive at all", t.pad_volume_problem(),
-      "Windows did not show the desk's pad storage as a drive. Check the desk is connected "
+      f"{OS_NAME} did not show the desk's pad storage as a drive. Check the desk is connected "
       "directly by USB.")
 desk.update({"F:\\", "G:\\"})
 
@@ -126,6 +139,15 @@ with tempfile.TemporaryDirectory() as root:
     with open(os.path.join(root, "pads", "1", "sound.wav"), "wb") as fh:
         fh.write(b"RIFF")
     check("and one whose audio reads", real_state(root)[0], t.READY)
+if sys.platform != "win32":
+    # A folder this process may not list stands in for a volume the system will not let it read.
+    with tempfile.TemporaryDirectory() as root:
+        os.chmod(root, 0)
+        try:
+            check("a volume the system will not let us read is refused",
+                  real_state(root)[0], t.REFUSED)
+        finally:
+            os.chmod(root, 0o700)
 check("a letter with nothing behind it is absent",
       real_state(os.path.join(tempfile.gettempdir(), "no such volume"))[0], t.ABSENT)
 

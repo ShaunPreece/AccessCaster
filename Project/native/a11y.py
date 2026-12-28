@@ -6,21 +6,26 @@ value in words, asked each time a screen reader reads it. Name, role and state a
 control, so it still reads as the native checkbox or button it is. It returns an object whose
 `description` can be changed later.
 
-`slider(window, value, description="")` is the whole accessibility of `native.slider.SliderCtrl`,
-which is drawn by the app: role slider, named by the window's label, `value()` as its value. It
-returns an object with a changeable `description` and `changed()`, which tells screen readers the
-value has changed.
+`slider(window, value, description="")` is the accessibility of `native.slider.SliderCtrl`: a
+slider named by the window's label, with `value()` as its value. It returns an object with a
+changeable `description` and `changed()`, which tells screen readers the value has changed.
 
-Each platform supplies its own. There is none outside Windows, so on any other platform this
-import fails rather than leaving every description unread.
+`follow_labels(app)` makes every control named by the static text just before it
+(`native.labels`) carry that name for the screen reader, in every window from then on;
+`relabel(window, text)` names one again after its label changes.
+
+Each platform supplies its own; on any other platform this import fails rather than leaving every
+description unread.
 """
 import sys
 
 if sys.platform == "win32":
-    from native.win.accessible import describe
+    from native.win.accessible import describe, follow_labels, relabel
     from native.win.uia_slider import slider
+elif sys.platform == "darwin":
+    from native.mac.a11y import describe, follow_labels, relabel, slider
 else:
     raise ImportError(f"No control descriptions for {sys.platform}: the Windows ones are in "
                       "native/win/accessible.py and native/win/uia_slider.py")
 
-__all__ = ["describe", "slider"]
+__all__ = ["describe", "follow_labels", "relabel", "slider"]

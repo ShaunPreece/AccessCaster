@@ -34,15 +34,15 @@ from __future__ import annotations
 import datetime
 import os
 import shutil
-import subprocess
 import sys
 import threading
 import time
 
+import install_handoff
 import paths
 import settings_file
 from selfupdate import check as checks
-from selfupdate import checker, downloader, phrases, restart, signing
+from selfupdate import checker, downloader, phrases, signing
 from selfupdate.versions import UpdateVersion
 from version import __version__
 
@@ -68,18 +68,6 @@ PROCEED_WITHIN_S = 120
 # An install and restart takes well under this. Past it, with this process still running, the
 # installer has not closed it, so the install has not happened. Whole minutes: the sentence says it.
 NOT_BACK_WITHIN_S = 180
-
-# /VERYSILENT rather than /SILENT: under /SILENT Setup's progress window takes focus on its Cancel
-# button, JAWS reads nothing from its bar, and a Space pressed into the wait cancels the install.
-# /SUPPRESSMSGBOXES is deliberately NOT given: a Setup message box still shows under /VERYSILENT,
-# and an error the user can read and answer beats one that is swallowed. /RESTARTAPPLICATIONS
-# brings back the process `restart.register` registered; /NORESTART because nothing here justifies
-# rebooting the machine.
-INSTALLER_ARGS = ["/VERYSILENT", "/RESTARTAPPLICATIONS", "/NORESTART"]
-
-# Detached, so the installer outlives the process that started it: Restart Manager is about to
-# close this one.
-_DETACHED = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
 
 # Said after the shared `phrases.settings_status`, because the firmware check is this app's alone.
 FIRMWARE_TOO = (" The same setting has the connected desk checked for new firmware once each time "
@@ -234,6 +222,9 @@ def _auto_check_allowed() -> bool:
     if not signing.is_configured():
         checker.log("no public key is built in, so no check was made")
         return False
+    if checks.PLATFORM is None:
+        checker.log("no build is published for this system, so no check was made")
+        return False
     return True
 
 
@@ -265,6 +256,8 @@ def check_now() -> dict:
     global _offer
     if not signing.is_configured():
         return {"ok": False, "message": phrases.CANNOT_CHECK}
+    if checks.PLATFORM is None:
+        return {"ok": False, "message": phrases.NOT_PUBLISHED_HERE}
     with _lock:
         if _job is not None and _job.stage in _ACTIVE:
             return {"ok": False, "message": phrases.ALREADY_CHECKING}
@@ -433,9 +426,7 @@ def proceed() -> dict:
     """The dialog has taken its controls away and the closing sentence has been read: start the
     installer and leave it to close the app.
 
-    THE APP DOES NOT EXIT ITSELF HERE. The installer's Restart Manager asks it to close, and
-    /RESTARTAPPLICATIONS brings back the process registered in `restart`. Exiting first would leave
-    Restart Manager nothing to restart, so the app would install and never come back."""
+    The app does not exit itself here: the installer closes it (`install_handoff`)."""
     with _lock:
         job = _job
         if job is None or job.stage != READY or job.cancel.is_set():
@@ -444,14 +435,11 @@ def proceed() -> dict:
     installer = job.installer
     # Recorded BEFORE the installer starts, because this process will be gone before it finishes.
     settings_file.update(**{_INSTALLING_KEY: f"{job.offer.version}|{installer}"})
-    restart.register()
     try:
-        subprocess.Popen([installer] + INSTALLER_ARGS, cwd=os.path.dirname(installer),
-                         creationflags=_DETACHED, close_fds=True)
+        install_handoff.start(installer)
     except OSError as exc:
         checker.log(f"could not start {installer}: {exc}")
         settings_file.update(**{_INSTALLING_KEY: ""})
-        restart.unregister()
         _forget_the_offer()
         with _lock:
             job.stage = FAILED

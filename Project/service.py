@@ -26,6 +26,7 @@ import encoder_home
 import faders
 import firmware_auto
 import level_check
+import midi_out
 import mute_solo
 import pad_actions
 import pad_shortcuts
@@ -91,6 +92,7 @@ def start(announce=True, register_shortcuts=True, greeting=announcer.GREETING_ST
     desk_live.start()
     channels.follow_desk()
     pad_shortcuts.follow_desk()
+    midi_out.prepare_in_background()
     rode_app.on_look = rode_follow.follow
     rode_app.start()
     if announce and announcer.starts_on():
