@@ -2,8 +2,9 @@
 bundle named `process`. Matching the bundle rather than the process name leaves the executable's
 own name, and the system's 16-character cut of it, out of the question.
 
-The bundle's name is unconfirmed: RODE's product name with its O-stroke, as their guide writes it.
-A path is compared in composed form, since the file system keeps whichever form it was given.
+RODE's installer names the bundle with a plain O, unlike the O-stroke in their product name and in
+the installer's own file name (RODECaster App 2.0.118). A path is still compared in composed form
+and case-folded, since the file system keeps whichever form it was given.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import ctypes
 import ctypes.util
 import unicodedata
 
-PROCESS = "RØDECaster App.app"
+PROCESS = "RODECaster App.app"
 
 _PATH_MAX = 4096
 _libproc = None
