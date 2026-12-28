@@ -88,7 +88,7 @@ class MainFrame(Speaker, wx.Frame):
         root = wx.Panel(self)
         # A static text created just before a control names it, the standard Win32 labelling.
         tree_label = wx.StaticText(root, label="Categories")
-        self.tree = CategoryTree(root, self._on_select)
+        self.tree = CategoryTree(root, self._on_select, self.say)
         a11y.describe(self.tree, TREE_HINT)
         # The pages share one host and are shown and hidden directly. wx.Simplebook would do the
         # same job, but it moves the focus into each page it switches to, which pulls focus out of
