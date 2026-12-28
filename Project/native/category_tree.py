@@ -7,6 +7,8 @@ can use. On Windows that is `wx.TreeCtrl`, the Win32 tree view, where `wx.datavi
 On macOS and Linux the roles reverse: wx draws `wx.TreeCtrl`, which no screen reader there can
 enter, and `wx.dataview.DataViewCtrl` is an NSOutlineView on macOS and a GtkTreeView on Linux.
 `CategoryTree` is the one this platform uses.
+Every section starts collapsed, and opens only when the user opens it or a page inside it is
+selected.
 Sections are addressed by their index, in the order they were added. Both offer:
 
     add_branch(title, pages)    add a section

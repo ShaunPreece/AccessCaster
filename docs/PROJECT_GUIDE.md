@@ -2114,6 +2114,8 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   HIDDEN.** A notebook takes the focus whenever its selection changes on screen. So `ChannelPage`
   hides itself before building its notebook, and moves to the tab last chosen in `before_show`,
   which `MainFrame._show` calls while the page is still hidden.
+  On macOS a hidden notebook takes the focus too, then leaves the window with none, so `_show`
+  hands it back to the control that had it.
 - **A CHANNEL PAGE, AND EACH OF ITS TABS, IS BUILT THE FIRST TIME IT IS SHOWN, NEVER ALL AT ONCE**
   (`Page(build=...)`, `Tab.build`). Building every channel's page held the wx thread for 2.1 s at
   start, and nothing answers the screen reader meanwhile; one mic page's tabs together are about
