@@ -1193,6 +1193,11 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   is linked and is resolved against the live layout when applied (`routing_schemes._for_layout`),
   which also mutes the row of a pair not linked yet, so linking it later cannot open it. The
   built-ins never name a pair. Pinned by `test_schemes.py` and `test_specs.py`.
+- **A PAD CANNOT REACH A LINKED PAIR, SO THE PAD PAGES KEEP LISTING ITS TWO MICS AND SAY SO.** A
+  voice effect or a Back Channel tick on either mic does nothing while they are linked, and the
+  desk has no value for the pair (RODECASTER_PROTOCOL 7.10). `soundpad._pad_mic_label` marks them;
+  do not swap in the pair's name, which would offer something the desk cannot do. Pinned by
+  `test_native_pads.py`.
 - **A LEVELS ROW IS A STRIP, so its mute and solo are addressed BY FADER, not by channel name.**
   `action_set_fader_mute` / `action_set_fader_solo`. An empty fader and a stereo-linked pair both
   have no channel name to look up, and a pair is deliberately absent from the assignable channel

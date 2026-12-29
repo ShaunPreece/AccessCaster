@@ -150,11 +150,8 @@ def action_set_fader_mute(fader: int, on: bool) -> dict:
     """Mute whatever is on one fader, addressed by FADER rather than by channel name.
 
     Same property and the same announcer publish as action_set_channel_mute; only the way in
-    differs. It exists because the Levels page's rows ARE strips, and two of the things a strip can
-    hold have no channel name to look up: an EMPTY fader, and a stereo-linked PAIR (its own source
-    code, deliberately absent from the assignable channel list). Routing those through a by-name
-    call would mean either refusing to mute a linked pair or teaching the channel table about pairs,
-    and the strip is what the desk mutes anyway.
+    differs. It exists because the Levels page's rows ARE strips, an EMPTY fader has no channel name
+    to look up, and the strip is what the desk mutes anyway.
 
     Named for the fader because that is what the user pressed. The reply names the CHANNEL, because
     a virtual fader is only ever meaningful as whatever is currently sitting on it."""
@@ -165,17 +162,15 @@ def action_set_fader_mute(fader: int, on: bool) -> dict:
     who = f"{faders.channel_name(code, spec)} on {faders.fader_label(int(fader), spec)}"
     if not on:
         return {"ok": True, "muted": False, "message": f"{who} unmuted."}
-    # A stereo-linked pair is its own fader code but two matrix sources, its two mics.
-    sources = list(spec.pair_map.get(code, (code,)))
     with desk_access.hid_lock:
-        msg = _mute_reach_message(who, sources)
+        msg = _mute_reach_message(who, [code])
     return {"ok": True, "muted": True, "message": msg}
 
 
 def action_set_fader_solo(fader: int, on: bool) -> dict:
     """Solo ("Listen") whatever is on one fader. The solo twin of action_set_fader_mute, and it
-    exists for the same reason: a Levels row IS a strip, and an empty fader or a stereo-linked pair
-    has no channel name to look up.
+    exists for the same reason: a Levels row IS a strip, and an empty fader has no channel name to
+    look up.
 
     IT KEEPS THE SAFETY WORDING, which is the whole condition on offering solo in a second place. A
     solo replaces the headphone feed, so left on by accident the desk sounds broken with nothing

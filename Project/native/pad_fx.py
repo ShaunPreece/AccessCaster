@@ -174,15 +174,17 @@ class FxPage(scrolled.ScrolledPanel):
         set_choices(self.colour, [c["label"] for c in colours])
         select(self.colour, chosen if chosen != wx.NOT_FOUND else
                next((i for i, c in enumerate(colours) if c["value"] == DEFAULT_COLOUR), 0))
-        channels = (self.frame.desk.channels or {}).get("channels") or []
-        mics = [(int(c["name"][3:]), c["label"]) for c in channels
-                if c.get("kind") == "mic" and c["name"][3:].isdigit()] or [(1, "Mic 1")]
+        self.show_mics()
+        self._show_saved()
+
+    def show_mics(self):
+        """The mics a preview can go through, by number, keeping the choice."""
+        mics = [(m["value"] + 1, m["label"]) for m in self.model["fx_inputs"]]
         chosen = self.mics[self.mic.GetSelection()][0] if self.mic.GetSelection() >= 0 else 1
         self.mics = mics
         set_choices(self.mic, [label for _n, label in mics])
         numbers = [n for n, _label in mics]
         select(self.mic, numbers.index(chosen) if chosen in numbers else 0)
-        self._show_saved()
 
     def _show_saved(self, keep=None):
         names = list(self.model.get("custom_fx") or [])

@@ -49,12 +49,23 @@ class PadsSection(Reader):
     def _desk_event(self, event, reply):
         # The first read waits for the desk state's, so Channels fill first; a desk that was not
         # there at start is read when it arrives. Until then the pages say why they are empty.
-        if event != "read" or self.model is not None:
+        if event != "read":
+            return
+        if self.model is not None:
+            if reply.get("ok"):
+                self._relabel_mics()
             return
         if reply.get("ok"):
             self.read()
         else:
             self.status.set_text(reply.get("message") or "Could not read the desk.")
+
+    def _relabel_mics(self):
+        """Linking or unlinking a pair changes what the pad settings call its mics, and changes no
+        pad, so the labels are worked out again without a read."""
+        self.model["fx_inputs"] = soundpad.fx_inputs()
+        self.model["back_channel_sources"] = soundpad.back_channel_sources()
+        self.fx.show_mics()
 
     def fetch(self):
         return pad_actions.soundpad_model()

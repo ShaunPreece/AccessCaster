@@ -48,6 +48,7 @@ import time
 from collections import Counter
 from typing import NamedTuple
 
+import channels  # which linked pair carries a mic
 import desk_drives  # flushing the pad volume, and reading it without the OS's error boxes
 import devices
 import diagnostics  # the app's own account: why a pad is being rebuilt, and why not
@@ -589,7 +590,8 @@ def read_pads_live(min_banks: int = 3, max_banks: int | None = None,
     blob = rr.read_model_stable(fresh=True)
     # bc_props is what THIS desk offers, so the per-pad "back_channel" map below always has exactly
     # the keys the UI will render.
-    bc_props = [s["prop"] for s in back_channel_sources()]
+    bc_sources = back_channel_sources()
+    bc_props = [s["prop"] for s in bc_sources]
     mixer_fields = _fields_by_padidx(
         blob, ["padMixerMode", "padMixerTriggerMode", "padPlayMode", "padFilePath"]
         + FX_PAD_PROPS + bc_props + TRIGGER_PROPS + EXTRA_PAD_PROPS)
@@ -705,7 +707,7 @@ def read_pads_live(min_banks: int = 3, max_banks: int | None = None,
         "special_types": special_types,
         # The Back Channel members this desk offers, and the two trigger modes, so the pad editor
         # renders whatever the device supports instead of a hardcoded list.
-        "back_channel_sources": back_channel_sources(),
+        "back_channel_sources": bc_sources,
         "mixer_triggers": [{"value": v, "label": MIXER_TRIGGER_LABEL[v]}
                            for v in sorted(MIXER_TRIGGER_LABEL)],
         "fx_inputs": fx_inputs(),
@@ -1074,8 +1076,20 @@ PLAY_MODE_HOLD = 1       # plays only while the pad is held: a tap gives a blip
 PLAY_MODE_ONE_SHOT = 2   # the mode where Loop is unavailable (RODE guide)
 
 
+def _pad_mic_label(name: str, label: str) -> str:
+    """A mic as a pad setting lists it, in the fader layout the desk model holds.
+
+    A PAD CANNOT REACH A LINKED PAIR. The desk has no pad setting for a pair, and a voice effect or
+    a Back Channel tick on either of its mics does nothing while they are linked
+    (RODECASTER_PROTOCOL 7.10). The setting is kept and works again once they are unlinked, so the
+    mic stays on the list and says so."""
+    pair = channels.live_channel(name)
+    return label if pair == name else f"{label}, no effect while linked as {channels.ui_label(pair)}"
+
+
 def back_channel_sources() -> list[dict]:
-    """The Back Channel members THIS desk can offer, in reading order: [{prop, label}].
+    """The Back Channel members THIS desk can offer, in reading order: [{prop, label}], the mics
+    labelled by `_pad_mic_label`.
 
     Device-aware. A channel is offered only if the active device actually has it, judged by the
     same tables the rest of the app labels channels from: ui_channels for the input strips, and
@@ -1087,7 +1101,7 @@ def back_channel_sources() -> list[dict]:
     have = {c["name"] for c in dev.ui_channels}
     for side in ("sources", "outputs"):
         have |= {e["key"] for e in getattr(dev.matrix, side, ()) or ()}
-    return [{"prop": s["prop"], "label": s["label"]}
+    return [{"prop": s["prop"], "label": _pad_mic_label(s["channel"], s["label"])}
             for s in BACK_CHANNEL_SOURCES if s["channel"] in have]
 
 
@@ -1181,8 +1195,9 @@ FX_CREATE_TRIGGER = 1
 
 
 def fx_inputs() -> list[dict]:
-    """The mics THIS desk can put a voice-FX pad on, as [{"value": padEffectInput, "label"}]."""
-    return [{"value": int(c["name"][3:]) - 1, "label": c["label"]}
+    """The mics THIS desk can put a voice-FX pad on, as [{"value": padEffectInput, "label"}],
+    labelled by `_pad_mic_label`."""
+    return [{"value": int(c["name"][3:]) - 1, "label": _pad_mic_label(c["name"], c["label"])}
             for c in devices.get_active_device().ui_channels
             if c.get("kind") == "mic" and c["name"][3:].isdigit()]
 

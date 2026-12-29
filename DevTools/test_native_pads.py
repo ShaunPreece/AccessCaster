@@ -17,12 +17,13 @@ import sys
 import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
 import _a11y
 import _testkit
+import channels
 import devices
 import pad_actions
 import profile_actions
 import soundpad
 import wx
-from _native_fakes import FakeDesk as BaseDesk, FakeFrame as BaseFrame, FakeJob
+from _native_fakes import FakeDesk, FakeFrame, FakeJob
 from _native_fakes import first_focusable, text_dialog
 from _testkit import as_device, check, check_in, check_true, patched
 from native import dialogs, pad_dialogs, pad_fx, pad_maint, pads_section
@@ -60,17 +61,6 @@ def model_with(pads, **values):
              + [{"value": "trigger", "label": "MIDI Trigger"}]}
     model.update(values)
     return model
-
-
-class FakeDesk(BaseDesk):
-    channels = {"channels": [{"name": "Mic1", "label": "Mic 1", "kind": "mic"},
-                             {"name": "Mic2", "label": "Mic 2", "kind": "mic"},
-                             {"name": "USB1", "label": "USB 1", "kind": "line"}]}
-
-
-class FakeFrame(BaseFrame):
-    def __init__(self):
-        super().__init__(FakeDesk())
 
 
 def controls_named(dialog, label):
@@ -271,7 +261,20 @@ with as_device(devices.PRO2):
     # ---- Voice effects -------------------------------------------------------------------------
     fx = section.fx
     check("nothing is included to start with", fx.stack(), {})
-    check("the preview mics are the desk's", fx.mic.GetItems(), ["Mic 1", "Mic 2"])
+    check("the preview mics are the desk's", fx.mic.GetItems(), ["Mic 1", "Mic 2", "Mic 3", "Mic 4"])
+    fx.mic.SetSelection(1)
+    with patched((channels, {"last_known_strip_vector": lambda: [0, 1, 6, -1, 10, 11, 7, 8, 9]})):
+        section._desk_event("read", {"ok": True})
+    dead = "no effect while linked as Mic 3 + 4"
+    check("linking a pair marks its mics, which the desk gives no pad effect", fx.mic.GetItems(),
+          ["Mic 1", "Mic 2", f"Mic 3, {dead}", f"Mic 4, {dead}"])
+    check("keeping the mic chosen", fx.mic.GetSelection(), 1)
+    check("and the Back Channel list says the same",
+          [s["label"] for s in section.model["back_channel_sources"]][:3],
+          ["Mic 2", f"Mic 3, {dead}", f"Mic 4, {dead}"])
+    section._desk_event("read", {"ok": True})
+    check("unlinking clears it", fx.mic.GetItems()[2:], ["Mic 3", "Mic 4"])
+    fx.mic.SetSelection(0)
     check("a new effect starts on yellow", fx.colour.GetStringSelection(), "Yellow")
     reverb, pitch = fx.effects[0], fx.effects[4]
     check_true("an effect's sliders are hidden until it is included",

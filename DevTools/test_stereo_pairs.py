@@ -15,7 +15,9 @@ import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
 import _testkit
 import channels
 import devices
+import faders
 import layout_fixture
+import mute_solo
 import rcp_transfer
 from _testkit import check, hold_desk, patched
 
@@ -117,5 +119,16 @@ check("the same voicing: only what differs is written", [w[1] for w in writes],
       ["inputMicrophoneGain"])
 check("and the chain is left alone", chains_put, [])
 check("nothing differs: nothing is written", seed(SM7B, SM7B)[1], [])
+
+print("\nMUTING A PAIR BY ITS FADER REPORTS ON THE PAIR'S OWN MIX ROW")
+asked = []
+with patched((mute_solo, {"_strip_toggle_gate": lambda what: None,
+                          "_mute_reach_message": lambda who, sources: asked.append(sources)}),
+             (faders, {"read_fader_vector": lambda blob=None, spec=None: LINKED_34}),
+             (rcp_transfer, {"write_at": lambda *args: None})):
+    mute_solo.action_set_fader_mute(2, True)
+    mute_solo.action_set_fader_mute(0, True)
+check("the pair's row, not its two mics' rows, which reach nothing; a mic's own row otherwise",
+      asked, [[6], [0]])
 
 sys.exit(_testkit.finish())
