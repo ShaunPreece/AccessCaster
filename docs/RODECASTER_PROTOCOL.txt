@@ -1338,13 +1338,15 @@ a commit that sets the final padType.
     it stays True until the next press. Both write in place, as one pad-record
     property each; the create path leaves 0 and 1.
   A LINKED STEREO PAIR IS OUT OF REACH OF BOTH KINDS OF PAD (Pro II, fw 1.7.7, 29th
-    December 2026). Neither padEffectInput nor padMixerBackChannel* has a value for a
-    pair, and its two mics' own values do nothing while they are linked, with Mic 3 + 4:
+    December 2026, Mic 3 + 4). padMixerBackChannel* has no flag for a pair, padEffectInput
+    takes a pair's source code but plays no effect on it, and the two mics' own values do
+    nothing while they are linked:
       Back Channel, Mic 3, Mic 4 or both ticked: engaging the pad moves channelCueEnable
         on Mic 1's strip and nothing else. Unlinked, the same ticks set channelCueEnable
         and channelTalkbackEnable on Mic 1's strip and the ticked mic's.
       Voice FX, distortion on padEffectInput 2, heard at the Chat output: 4.5 dB louder
-        with the pad engaged while Mic 3 is on its own, no change on the linked pair.
+        with the pad engaged while Mic 3 is on its own, no change on the linked pair. Nor
+        with padEffectInput 6, the pair's own source code, which stores and reads back.
     Not measured: a pair that holds Mic 1, for Back Channel and Ducking, which are both
     built round Mic 1.
   MIDI Trigger (padType 4): default CC padTriggerControl = padIdx, padTriggerChannel

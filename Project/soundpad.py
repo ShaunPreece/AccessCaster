@@ -1079,8 +1079,8 @@ PLAY_MODE_ONE_SHOT = 2   # the mode where Loop is unavailable (RODE guide)
 def _pad_mic_label(name: str, label: str) -> str:
     """A mic as a pad setting lists it, in the fader layout the desk model holds.
 
-    A PAD CANNOT REACH A LINKED PAIR. The desk has no pad setting for a pair, and a voice effect or
-    a Back Channel tick on either of its mics does nothing while they are linked
+    A PAD CANNOT REACH A LINKED PAIR. The desk has no Back Channel flag for a pair and plays no
+    voice effect on one, and a setting for either of its mics does nothing while they are linked
     (RODECASTER_PROTOCOL 7.10). The setting is kept and works again once they are unlinked, so the
     mic stays on the list and says so."""
     pair = channels.live_channel(name)
