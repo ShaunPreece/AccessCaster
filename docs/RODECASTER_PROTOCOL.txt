@@ -1347,6 +1347,9 @@ a commit that sets the final padType.
       Voice FX, distortion on padEffectInput 2, heard at the Chat output: 4.5 dB louder
         with the pad engaged while Mic 3 is on its own, no change on the linked pair. Nor
         with padEffectInput 6, the pair's own source code, which stores and reads back.
+      THE CHANNEL'S OWN ECHO AND REVERB DO REACH A PAIR, on its strip's EFFECTS_PARAMETERS
+        node: at the Chat output echoOn added 1.7 dB and reverbOn 0.4 dB to the pair, 1.2
+        and 0.6 dB to Mic 3 alone, three readings each way.
     Not measured: a pair that holds Mic 1, for Back Channel and Ducking, which are both
     built round Mic 1.
   MIDI Trigger (padType 4): default CC padTriggerControl = padIdx, padTriggerChannel
