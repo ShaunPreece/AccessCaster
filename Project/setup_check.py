@@ -55,9 +55,9 @@ LEVELS = ("routing", "levels", "Levels")
 MASTER = ("routing", "master", "Master Mix")
 
 ENDPOINT_FIX = {
-    "Windows": "In Windows' Sound settings, open that input's properties. About 55 percent is "
-               "right for it, which leaves the desk's sound as it is.",
-    "macOS": "In Audio MIDI Setup, choose the desk and set that input's level to 0 dB."}
+    "Windows": "In Windows' Sound settings, open the properties of {name} and set its level to "
+               "about 55 percent, which leaves the desk's sound as it is.",
+    "macOS": "In Audio MIDI Setup, choose {name} and set its input level to 0 dB."}
 
 
 def _problem(check, about, text, fix, go=None):
@@ -337,24 +337,27 @@ def _announcements(blob, state):
 
 
 def _computer_levels(streams):
+    """The desk's inputs on this computer. The desk has several with much the same name, so each
+    problem opens with the input's name and what to do repeats it."""
     found = []
     for stream in streams:
         got = meters.endpoint_volume(stream["id"])
         if stream["flow"] != meters.RECORDING or not got.get("ok"):
             continue
         name = got["name"]
+        level_fix = ENDPOINT_FIX.get(OS_NAME, "").format(name=name)
         if got["muted"]:
-            found.append(_problem("computer-mute", name, f"{OS_NAME} has {name} muted, so programs "
+            found.append(_problem("computer-mute", name, f"{name} is muted in {OS_NAME}, so programs "
                                   "on this computer hear nothing from it.",
-                                  f"Unmute that input in the sound settings of {OS_NAME}."))
+                                  f"Unmute {name} in the sound settings of {OS_NAME}."))
         elif not got["fixed"] and got["db"] > meters.BOOSTED_DB:
-            found.append(_problem("computer-level", name, f"{OS_NAME} is adding {got['db']:.0f} dB "
-                                  f"to {name}, so it can distort in your programs while the desk "
-                                  "sounds fine.", ENDPOINT_FIX.get(OS_NAME, "")))
+            found.append(_problem("computer-level", name, f"{name} has {got['db']:.0f} dB added by "
+                                  f"{OS_NAME}, so it can distort in your programs while the desk "
+                                  "sounds fine.", level_fix))
         elif not got["fixed"] and got["db"] < meters.LOWERED_DB:
-            found.append(_problem("computer-level", name, f"{OS_NAME} is taking {-got['db']:.0f} dB "
-                                  f"off {name}, so programs on this computer hear it too quietly.",
-                                  ENDPOINT_FIX.get(OS_NAME, "")))
+            found.append(_problem("computer-level", name, f"{name} has {-got['db']:.0f} dB taken off "
+                                  f"by {OS_NAME}, so programs on this computer hear it too quietly.",
+                                  level_fix))
     return found
 
 

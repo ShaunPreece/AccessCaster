@@ -258,6 +258,11 @@ with patched((channels, {"usb_expanded": lambda: False}), (soundpad, {
         check("turned down", ids_of(computer([(rec, {"db": -20.0})])),
               ["computer-level:Main Stereo"])
         check("muted", ids_of(computer([(rec, {"muted": True})])), ["computer-mute:Main Stereo"])
+        for state in ({"db": 7.7}, {"db": -20.0}, {"muted": True}):
+            problem = computer([(rec, state)])[0][0]
+            check("it opens with the device, and what to do names it too",
+                  (problem["text"].startswith("Main Stereo "), "Main Stereo" in problem["fix"]),
+                  (True, True))
         check("a level the computer cannot change", ids_of(computer(
             [(rec, {"db": 9.0, "fixed": True})])), [])
         check("what the computer plays to the desk is the user's volume", ids_of(computer(
