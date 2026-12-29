@@ -2,7 +2,7 @@
 them.
 
 `shortcuts` owns everything that can be got wrong (what commands exist, whether a combination is
-legal, whether Windows accepts it): every write's reply carries the whole state (`state`), and the
+legal, whether the system accepts it): every write's reply carries the whole state (`state`), and the
 page shows that.
 """
 import sys

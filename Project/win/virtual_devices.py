@@ -20,8 +20,8 @@ is visible from the desk:
     when the bind is lost anyway.
   - When it does bind, its endpoints can come back DISABLED: it switches them on by writing
     Windows' audio endpoint registry, which Windows re-reads only on an audio device arrival, and
-    after a mode change that write can land after the pass. `sync_endpoints` applies the service's own
-    intent at once through the policy interface the Sound control panel uses, no elevation.
+    after a mode change that write can land after the pass. `sync_endpoints` applies the service's
+    own intent at once through the policy interface the Sound control panel uses, no elevation.
   - A program recording from the desk's Main Multitrack input (the Sound control panel's Recording
     tab does) holds the pin the service opens directly, so it reports connected and creates no
     Faders. `sync_endpoints` reports it.
@@ -308,11 +308,11 @@ DESK_MAIN_APPEARS_S = 10.0
 
 
 # WINDOWS' OWN FALLBACK IS NOT THE USER'S CHOICE. When the endpoint the default was on goes away
-# (the desk leaving Expanded from its touchscreen takes `System` with it, a dropout takes everything),
-# Windows moves the default to whatever else is live, and that looks exactly like a device the user
-# picked. The default is sampled on every endpoint change and every sync; a move away from a
-# desk or driver endpoint that is no longer active is recorded as displaced, and `sync_endpoints`
-# treats the displaced device as it treats a park. Any other move clears it.
+# (the desk leaving Expanded from its touchscreen takes `System` with it, a dropout takes
+# everything), Windows moves the default to whatever else is live, and that looks exactly like a
+# device the user picked. The default is sampled on every endpoint change and every sync; a move
+# away from a desk or driver endpoint that is no longer active is recorded as displaced, and
+# `sync_endpoints` treats the displaced device as it treats a park. Any other move clears it.
 _default_lock = threading.Lock()
 _last_default = ""
 _displaced = ""
@@ -406,8 +406,8 @@ def _restore_default(enum, policy, eps: list, connected: bool, parked: str = "",
     `System (RØDECaster)` then, and nothing else will do while the service is bound: it holds the
     render pin behind the desk's Main output, so a stream there opens and plays nothing. The desk's
     Main output is the target only while the service is not bound. A PARKED default stays parked
-    until the service binds, because moving it onto the desk's Main output is what keeps the service from
-    binding; in Standard (`standard`) there is no bind to wait for, and it goes back to the desk."""
+    until the service binds, because moving it onto the desk's Main output is what keeps the service
+    from binding; in Standard (`standard`) there is no bind to wait for, and it goes back to the desk."""
     by_id = {e.id: e for e in eps}
     current = by_id.get(_default_id(enum, E_CONSOLE))
     is_parked = bool(parked) and current is not None and current.id == parked
@@ -431,8 +431,8 @@ def _restore_default(enum, policy, eps: list, connected: bool, parked: str = "",
 # service loses that race whenever anything speaks in the first second. Parking the default on any
 # other live playback device for the arrival keeps the pin free.
 #
-# NOT A FIX FOR EVERY SETUP. With no playback device besides the desk there is nowhere to park, and a
-# program set to the desk's Main output by name ignores the default. Switching the desk's Main
+# NOT A FIX FOR EVERY SETUP. With no playback device besides the desk there is nowhere to park, and
+# a program set to the desk's Main output by name ignores the default. Switching the desk's Main
 # endpoint off in Windows is no way round it: the service checks that interface is enabled before it
 # tries, and misses every arrival while it is off.
 

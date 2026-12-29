@@ -1236,7 +1236,7 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   (`DevTools/test_cross_point_wide_live.py`, 1st October 2026).
 - **EVERY CROSS-POINT WRITE GOES THROUGH A `rcp_transfer.set_cross_point_*` HELPER**
   (`_linked`, `_excluded`, `_level`), each of which runs `_check_cross_point` first. Sending
-  `build_cross_point_link` raw skips that gate, so a cell the connected desk does not offer reaches
+  `request_cross_point_link` raw skips that gate, so a cell the connected desk does not offer reaches
   the wire.
 - **READING OR WRITING THE GRID USES `MatrixSpec.all_sources`; ONLY THE DISPLAY LIST FOLLOWS THE
   MODE.** The desk publishes all 30 source rows whichever mode it is in, so rows 12 to 15 are

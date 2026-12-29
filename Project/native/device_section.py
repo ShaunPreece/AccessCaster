@@ -1,5 +1,5 @@
-"""Device: the unit itself. What may be set up wrong and the state it is in, its hardware, its own settings, and its wireless
-connections.
+"""Device: the unit itself. What may be set up wrong and the state it is in, its hardware, its own
+settings, and its wireless connections.
 
 Nothing here is in the desk state. Each page reads its own part of the unit (`read`): every page
 after the desk state's first read and after a job that rewrites the desk, the page shown on F5, and

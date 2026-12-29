@@ -46,8 +46,8 @@ def _mute_reach_message(who: str, sources) -> str:
     LOCK.
 
     The sentence names every output that still plays it (`outputs_past_mute`) instead of claiming
-    silence everywhere. A cached dump is enough: muting moves no link
-    and no level. If the grid cannot be read, the reply says so rather than guessing either way."""
+    silence everywhere. A cached dump is enough: muting moves no link and no level. If the grid
+    cannot be read, the reply says so rather than guessing either way."""
     try:
         blob = desk_access.desk_now()
         lv = rcp_read.read_matrix_levels(blob)

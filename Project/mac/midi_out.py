@@ -3,8 +3,8 @@
 A port is a CoreMIDI destination, found by its endpoint name or, failing that, by a display name
 that contains it, which CoreMIDI builds from the device's name and the endpoint's. The desk's port
 carries no name of its own here, so CoreMIDI names it after the device ("RODECaster Pro II"), not
-"MIDI function" as Windows does. A handle is an output port of this app's one MIDI client, with the destination it
-sends to. The client lives as long as the process.
+"MIDI function" as Windows does. A handle is an output port of this app's one MIDI client, with
+the destination it sends to. The client lives as long as the process.
 
 A MESSAGE SENT JUST AFTER CoreMIDI's SERVER STARTS IS LOST. The server runs only while some
 client exists, and the first CoreMIDI call of any kind after an idle spell starts it, taking 0.7 to

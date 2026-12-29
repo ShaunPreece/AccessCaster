@@ -19,7 +19,6 @@ from ctypes import wintypes
 import diagnostics
 import rcp_hid
 
-# Every device-instance ID of the desk's USB device and its interfaces starts with this.
 REFUSED_HELP = "Security software that blocks or scans removable drives can cause this."
 
 
@@ -27,6 +26,8 @@ def mount() -> None:
     # Windows mounts the desk's volume by itself whenever the desk presents its media.
     pass
 
+
+# Every device-instance ID of the desk's USB device and its interfaces starts with this.
 _DESK_USB_PREFIX = f"USB\\VID_{rcp_hid.RODE_VENDOR_ID:04X}&"
 
 _IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x2D1080
@@ -196,7 +197,8 @@ def flush(root: str) -> None:
 
     os.sync() does NOT exist on Windows, so a copied file can sit in cache and never reach the unit
     before we exit transfer mode. This calls `FlushFileBuffers` on a volume handle, which is what
-    `Write-VolumeCache` does underneath without the 1.2 to 2.3 s cost of starting PowerShell per pad.
+    `Write-VolumeCache` does underneath, without the 1.2 to 2.3 s cost of starting PowerShell
+    per pad.
 
     THE FAILURE MODE IS SILENT AND EXPENSIVE, which is why the PowerShell path is KEPT as a
     fallback: a flush that does nothing leaves a pad's audio in Windows' cache, the desk gets a

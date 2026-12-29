@@ -3,7 +3,8 @@
 WHY THIS EXISTS. A SMART pad cannot be played over the HID control interface: writing `padActive`
 engages voice-FX and mixer pads but a SOUND pad sets the flag and plays nothing, and
 `padButtonPressed` is stored and ignored (both settled negatives, RODECASTER_PROTOCOL 8.1). The desk
-DOES play a pad when the same request arrives on its USB MIDI port. That is what lets a keyboard shortcut play any pad on the desk.
+DOES play a pad when the same request arrives on its USB MIDI port. That is what lets a keyboard
+shortcut play any pad on the desk.
 
 THE ADDRESSING RULE, and it is the opposite way round from what you would guess: the CC NUMBER is
 the FUNCTION and the MIDI CHANNEL is WHICH pad. Play-a-pad is CC 35, so pad 1 is status 0xB0 and

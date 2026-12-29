@@ -164,8 +164,9 @@ def parse_binding(mods, key: str):
 # is the foreground window and holds the keyboard focus, but no activation event is raised, so a
 # screen reader goes on reading the app the user came from.
 #
-# So the raise runs INLINE, on the pump as the press is delivered, where the right still exists. Everything
-# else keeps its own thread: a device write takes seconds and would block the next press.
+# So the raise runs INLINE, on the pump as the press is delivered, where the right still exists.
+# Everything else keeps its own thread: a device write takes seconds and would block the next
+# press.
 _FOREGROUND_COMMANDS = ("app.window",)
 
 
@@ -537,8 +538,8 @@ class HotkeyManager:
         are a handful of hotkeys, the call is microseconds, and a diff is where the
         stale-registration bugs would live.
 
-        A registration the system REFUSES is recorded against the shortcut that caused it and shown on
-        the page. That is the whole reason system registration is the right mechanism: the clash is
+        A registration the system REFUSES is recorded against the shortcut that caused it and shown
+        on the page. That is the whole reason system registration is the right mechanism: the clash is
         reported at binding time instead of the shortcut silently doing nothing when you press
         it.
 

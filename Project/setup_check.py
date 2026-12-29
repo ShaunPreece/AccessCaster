@@ -387,7 +387,7 @@ def computer_problems(blob, state) -> tuple:
 
 
 def _effects(blob) -> list:
-    """The echo and reverb left on per channel, in words. Not a problem, but they explain a sound."""
+    """The echo and reverb left on per channel, in words: no problem, but they explain a sound."""
     found = []
     for rec in channels.read_channels(blob):
         on = [name for name in ("echo", "reverb") if (rec.get("effects") or {}).get(name)]

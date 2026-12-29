@@ -531,8 +531,8 @@ def start_loop(name: str, delay_s: float = 0.0) -> Loop | None:
 
 def action_set_announce_volume(percent: int) -> dict:
     """How loud announcements are. It scales our own samples, so this changes OUR speech only and
-    never the system volume, another app, or the desk's audio. The confirmation is spoken, which is the
-    point: it arrives at the new level, so you hear what you have chosen straight away."""
+    never the system volume, another app, or the desk's audio. The confirmation is spoken at the
+    new level, so you hear what you have chosen straight away."""
     global volume
     volume = clamp_volume(percent)
     settings_file.update(announcer_volume=volume)
@@ -549,11 +549,11 @@ def action_set_announce_volume(percent: int) -> dict:
 
 
 def _pick(value: str, offered: list) -> str | None:
-    """Resolve what the page sent against what the system actually offers. An exact name wins; failing
-    that a case-insensitive substring is accepted, so a shortened name ("Zira", "Realtek") still
-    works from a script or an older saved setting. Anything else is rejected rather than passed to
-    the speech thread, where it would silently fall back to the default and look like the setting
-    was ignored. "" means "leave it to the system"."""
+    """Resolve what the page sent against what the system actually offers. An exact name wins;
+    failing that a case-insensitive substring is accepted, so a shortened name ("Zira",
+    "Realtek") still works from a script or an older saved setting. Anything else is rejected
+    rather than passed to the speech thread, where it would silently fall back to the default and
+    look like the setting was ignored. "" means "leave it to the system"."""
     value = (value or "").strip()
     if not value:
         return ""
@@ -607,8 +607,8 @@ def _choose(kind: str, wanted: str) -> dict:
 
 
 def action_refresh_speech_devices() -> dict:
-    """Re-read the voice and output lists from the speech engine. Plugging in headphones or installing a voice
-    changes them, and neither is worth restarting the app for."""
+    """Re-read the voice and output lists from the speech engine. Plugging in headphones or
+    installing a voice changes them, and neither is worth restarting the app for."""
     lists = speech_lists(refresh=True)
     return {"ok": True, "voices": lists["voices"], "outputs": lists["outputs"],
             "message": f"{wording.count(len(lists['voices']), 'voice')} and "

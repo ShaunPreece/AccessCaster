@@ -2,7 +2,7 @@
 AccessCaster - the global keyboard shortcuts: the manager that joins the keys to what they do, the
 shipped defaults, and the Keyboard shortcuts page's state and actions.
 
-The Windows plumbing is hotkeys.py, what a shortcut can do is commands.py, and the pad shortcuts are
+The keys themselves are hotkeys.py, what a shortcut can do is commands.py, and the pad shortcuts are
 pad_shortcuts.py. What a key asks of the desk is carried out through commands.
 """
 
@@ -14,7 +14,7 @@ import announcer
 import commands  # the catalogue of what a shortcut can do, from the spec tables
 import devices
 import diagnostics
-import hotkeys  # system-wide keyboard shortcuts: the Win32 half (keys, no meaning)
+import hotkeys  # system-wide keyboard shortcuts: the keys, not what they mean
 import settings_file
 import speech
 import wording

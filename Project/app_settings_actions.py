@@ -98,7 +98,7 @@ def _available() -> dict:
 
 
 def action_export() -> dict:
-    """Write this app's own settings to a file: shortcuts, announcements, level warnings.
+    """Write this app's own settings to a file: shortcuts, announcements and CallMe contacts.
 
     NOT the desk - that is a profile. This is the half no profile carries: without it, a reinstall
     loses every keyboard shortcut with no way back."""

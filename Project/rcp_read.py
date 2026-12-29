@@ -772,8 +772,8 @@ def read_matrix_levels(blob: bytes | None = None) -> dict:
 
     THE LINK STATE IS mixLink, on a fader or off one: it is what decides whether a level written to
     the cross-point is an offset or a level of its own. Off a fader the desk ignores a link or
-    unlink request, so mixLink stays as it was when the source left its fader (PROJECT_GUIDE part 2).
-    A block whose mixLink count is not the grid's falls back to the inference everywhere.
+    unlink request, so mixLink stays as it was when the source left its fader (PROJECT_GUIDE
+    part 2). A block whose mixLink count is not the grid's falls back to the inference everywhere.
     """
     if blob is None:
         blob = read_model_stable()

@@ -9,9 +9,9 @@ install folder may not be a good place to WRITE user data. This module draws the
     running from source.
 
   - data_path(*parts): WRITABLE user data that the app creates and the user owns (saved
-    profiles, custom presets, the tray's settings). Always under %LOCALAPPDATA%\\AccessCaster (on
-    macOS, ~/Library/Application Support/AccessCaster) so it is writable regardless of where the app is installed, and so it survives reinstall and
-    uninstall.
+    profiles, custom presets, the tray's settings). Always in the user's own data folder
+    (`_user_data_dir`; on Windows %LOCALAPPDATA%\\AccessCaster), so it is writable wherever the app
+    is installed, and survives a reinstall and an uninstall.
 """
 
 from __future__ import annotations

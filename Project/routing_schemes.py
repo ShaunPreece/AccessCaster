@@ -21,9 +21,9 @@ by its matrix index, for two reasons:
     scheme changes when you move a channel to another fader.
 
 A LINKED PAIR'S CELL IS KEPT ONLY WHILE IT IS LINKED, and stands for what the desk plays: the pair
-is heard through its own row and its two mics' rows reach nothing. Applied to a desk linked otherwise,
-a scheme still means what was heard (`_for_layout`): a pair it does not name takes its lower mic's
-cell, and one that is not linked now gives its cell to both of its mics.
+is heard through its own row and its two mics' rows reach nothing. Applied to a desk linked
+otherwise, a scheme still means what was heard (`_for_layout`): a pair it does not name takes its
+lower mic's cell, and one that is not linked now gives its cell to both of its mics.
 
 AND THE SAME SHAPE IN EITHER USB MODE. Capture and apply walk `MatrixSpec.channel_sources`, which
 includes RODE's four Expanded rows whether the desk is in Expanded or not, because the desk

@@ -1,9 +1,9 @@
 """Plays 16-bit mono PCM through one output device, and cuts a clip off on request.
 
 `Player(sample_rate)` plays one clip at a time on the calling thread:
-  - `play(pcm, device=DEFAULT_DEVICE, cancel=None, min_ms=0)` returns True once the clip has
+  - `play(pcm, device_id=DEFAULT_DEVICE, cancel=None, min_ms=0)` returns True once the clip has
     finished, or False when `cancel` (a `Signal`) cut it off, which it may only once `min_ms` of the
-    clip has played. `device` is used only when the device is not already open. It raises OSError
+    clip has played. `device_id` is used only when the device is not already open. It raises OSError
     when the device fails, and closes it, so the next clip opens afresh.
   - `is_open`, `idle()` (closes the device after CLOSE_AFTER_S without a clip) and `close()`.
 `Signal()` is set from another thread to cut a clip off: `set`, `clear`, `close`.
