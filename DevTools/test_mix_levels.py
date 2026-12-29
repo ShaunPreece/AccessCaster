@@ -130,6 +130,26 @@ with desk.attached():
     check("and putting it back again succeeds", iso.restore(), True)
 check("with the levels as they were", desk.chat(*HEARD), hand_set().chat(*HEARD))
 
+for change, faders in (("a channel taken off its fader", [MIC1, MIC3, USB1]),
+                       ("a channel put on a fader", [MIC1, MIC2, MIC3, USB1, GAME])):
+    desk = hand_set()
+    with desk.attached():
+        iso = chat_isolation.ChatIsolation(MIC1)
+        iso.__enter__()
+        desk.on_faders = faders
+        check(f"{change} during a measurement does not fail the restore", iso.restore(), True)
+    check("and what stayed on a fader is as it was", desk.chat(MIC1, USB1),
+          hand_set().chat(MIC1, USB1))
+
+desk = hand_set()
+with desk.attached():
+    iso = chat_isolation.ChatIsolation(MIC1)
+    iso.__enter__()
+    desk.on_faders = []
+    check("a layout that reads as empty is not called restored", iso.restore(), False)
+    desk.on_faders = hand_set().on_faders
+    check("and the next try puts it back", iso.restore(), True)
+
 with desk.attached():
     try:
         chat_isolation.ChatIsolation(GAME).__enter__()

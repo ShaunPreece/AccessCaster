@@ -29,7 +29,7 @@ import _bootstrap  # noqa: F401
 import _testkit
 import desk_drives
 import rcp_transfer as t
-from _testkit import check, check_true
+from _testkit import check, check_true, patched
 from wording import OS_NAME
 
 mounted: set[str] = set()            # drives holding a readable `pads` folder
@@ -139,6 +139,20 @@ with tempfile.TemporaryDirectory() as root:
     with open(os.path.join(root, "pads", "1", "sound.wav"), "wb") as fh:
         fh.write(b"RIFF")
     check("and one whose audio reads", real_state(root)[0], t.READY)
+
+
+def _raises(exc):
+    def disk_usage(_root):
+        raise exc
+    return patched((t.shutil, {"disk_usage": disk_usage}))
+
+
+# Windows raises PermissionError for both of these. A Mac ignores the fourth argument.
+with _raises(OSError(0, "The device is not ready", None, 21)):
+    check("a letter whose media has not arrived is absent, so the wait goes on",
+          real_state("F:\\")[0], t.ABSENT)
+with _raises(OSError(13, "Access is denied", None, 5)):
+    check("access denied is refused", real_state("F:\\")[0], t.REFUSED)
 if sys.platform != "win32":
     # A folder this process may not list stands in for a volume the system will not let it read.
     with tempfile.TemporaryDirectory() as root:

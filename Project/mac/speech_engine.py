@@ -20,6 +20,7 @@ import wave
 import AVFoundation as AV
 from Foundation import NSLocale
 
+import diagnostics
 import wave_player
 from mac import core_audio
 
@@ -99,6 +100,8 @@ class Synth:
         self._synth.writeUtterance_toBufferCallback_(utterance, received)
         if not finished.wait(_RENDER_WAIT_S):
             self._synth.stopSpeakingAtBoundary_(AV.AVSpeechBoundaryImmediate)
+            diagnostics.event("speech.say_fallback",
+                              f"the voice did not finish within {_RENDER_WAIT_S:g} s")
             return self._render_with_say(text)
         return b"".join(self._converted(b) for b in buffers)
 

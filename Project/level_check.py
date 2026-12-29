@@ -211,8 +211,8 @@ def action_channel_level_check(name: str = "") -> dict:
         err = w.error or "Could not open the Chat stream."
         with _lock:
             _watcher, _iso = None, iso
-        _stop(speak=False)             # the mix still has to go back
-        return {"ok": False, "running": False, "message": win + err}
+        trouble = _stop(speak=False)   # the mix still has to go back
+        return {"ok": False, "running": False, "message": trouble + win + err}
     with _lock:
         _run_id += 1
         run_id = _run_id

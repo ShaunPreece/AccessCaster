@@ -260,6 +260,43 @@ with patched((chat_isolation.ChatIsolation, {"_snapshot": fake_snapshot}),
           (again.restored, getattr(third, "keep", third)), (True, 2))
     third.restore()
 
+print("\nA METER THAT WILL NOT START, AND A CHAT MIX THAT WILL NOT GO BACK")
+
+
+class StuckIsolation:
+    level = 1.0
+
+    def __init__(self, _keep):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def restore(self):
+        return False
+
+
+class DeadWatcher:
+    error = "Could not open the stream."
+
+    def __init__(self, *_a, **_k):
+        pass
+
+    def start(self):
+        return False
+
+
+with patched((level_check.autogain_actions, {"running": lambda: False}),
+             (level_check.output_mixes, {"write_gate": lambda: None}),
+             (autogain, {"chat_endpoint": lambda: {"id": "chat"}}),
+             (chat_isolation, {"ChatIsolation": StuckIsolation,
+                               "endpoint_to_unity": lambda _id: ""}),
+             (meters, {"Watcher": DeadWatcher})):
+    reply = level_check.action_channel_level_check("Mic1")
+check("the check does not start", (reply["ok"], reply["running"]), (False, False))
+check_in("the reply says why", DeadWatcher.error, reply["message"])
+check_in("and that the Chat mix was not put back", chat_isolation.NOT_RESTORED, reply["message"])
+
 print("\nTHE ROLE WINDOWS AND MACOS GIVE BY NAME")
 for name, flow, want in (
         ("Microphone (RODECaster Pro II Main Stereo)", meters.RECORDING, ""),

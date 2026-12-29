@@ -208,9 +208,14 @@ class ChatIsolation:
                 rcp_transfer.set_output_routing(self.chat, self.mode_before)
             time.sleep(0.6)
             mode_now, excl_now, levels_now = self._snapshot()
-            self.restored = (mode_now == self.mode_before
-                             and excl_now == self.excluded_before
-                             and all(self._same_level(src, levels_now) for src in self.moved))
+            # Only sources on a fader both times: the layout may change during a measurement, and
+            # the desk ignores a link request for a source on no fader, so one that has left cannot
+            # match. None in common is a layout that did not read, not a mix put back.
+            both = self.excluded_before.keys() & excl_now.keys()
+            self.restored = (bool(both) and mode_now == self.mode_before
+                             and all(excl_now[src] == self.excluded_before[src] for src in both)
+                             and all(self._same_level(src, levels_now)
+                                     for src in self.moved if src in both))
         except Exception as exc:
             diagnostics.event("chat.restore_failed", str(exc))
         if self.restored:

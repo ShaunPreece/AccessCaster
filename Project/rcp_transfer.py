@@ -794,6 +794,8 @@ EMPTY = "empty"              # a volume that lists, with no `pads` folder at all
 UNREADABLE = "unreadable"    # a volume with a `pads` folder that will not read
 REFUSED = "refused"          # the system will not let this app read the volume at all
 
+_ERROR_ACCESS_DENIED = 5     # Windows
+
 
 def _volume_state(root: str) -> tuple[str, str]:
     """(state, detail) for the desk drive at `root`.
@@ -812,7 +814,11 @@ def _volume_state(root: str) -> tuple[str, str]:
                 entries = os.listdir(root)
                 return EMPTY, f"no pads folder, {len(entries)} entries at the root"
     except PermissionError as exc:
-        return REFUSED, str(exc)
+        # On Windows Python raises this for "The device is not ready" (21) as well, which is the
+        # desk's letter before its media arrives. Elsewhere the exception has no `winerror`.
+        if getattr(exc, "winerror", None) in (None, _ERROR_ACCESS_DENIED):
+            return REFUSED, str(exc)
+        return ABSENT, str(exc)
     except OSError as exc:
         return ABSENT, str(exc)
     error = _pad_read_error(root)

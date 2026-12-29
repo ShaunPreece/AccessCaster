@@ -18,6 +18,7 @@ import time
 
 from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
 
+import diagnostics
 from mac import cf, core_audio
 
 PLAYBACK, RECORDING = "playback", "recording"     # as `meters` names them
@@ -66,8 +67,8 @@ def list_endpoints() -> list:
                     out.append({"id": _endpoint_id(flow, device.uid), "name": device.name,
                                 "flow": flow, "state": "active" if alive else "not present",
                                 "active": alive, "role": named_role(device.name, flow)})
-    except OSError:
-        pass
+    except OSError as exc:
+        diagnostics.event("meters.enumerate_failed", str(exc))
     return out
 
 
@@ -195,8 +196,8 @@ class EndpointReader:
         self._queue = None
         try:
             self._queue = _MeterQueue(device)
-        except OSError:
-            pass
+        except OSError as exc:
+            diagnostics.event("meters.wake_failed", f"{self.name}: {exc}")
         self.wake_failed = self._queue is None or not _microphone_allowed()
 
     def level(self):

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as w
+import threading
 import time
 
 CLOSE_AFTER_S = 15
@@ -62,19 +63,28 @@ _kernel32.WaitForMultipleObjects.argtypes = (w.DWORD, ctypes.POINTER(w.HANDLE), 
 
 class Signal:
     """A manual-reset Win32 event, so another thread can cut a clip off while the player waits on
-    the device."""
+    the device. Once closed, every call does nothing: Windows gives a closed handle's number to
+    whatever is opened next."""
 
     def __init__(self):
+        self._lock = threading.Lock()
         self.handle = _kernel32.CreateEventW(None, True, False, None)
 
     def set(self):
-        _kernel32.SetEvent(self.handle)
+        with self._lock:
+            if self.handle is not None:
+                _kernel32.SetEvent(self.handle)
 
     def clear(self):
-        _kernel32.ResetEvent(self.handle)
+        with self._lock:
+            if self.handle is not None:
+                _kernel32.ResetEvent(self.handle)
 
     def close(self):
-        _kernel32.CloseHandle(self.handle)
+        with self._lock:
+            handle, self.handle = self.handle, None
+            if handle is not None:
+                _kernel32.CloseHandle(handle)
 
 
 class Player:
