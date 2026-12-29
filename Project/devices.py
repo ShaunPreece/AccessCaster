@@ -43,6 +43,22 @@ PID_PRO2 = 0x0037
 PID_DUO = 0x0050
 
 
+def _with_linked_pairs(rows, pairs, code_field: str, vec) -> tuple:
+    """`rows` with each stereo pair the fader layout `vec` holds in place of the two mics it joins,
+    where the first of them was. While linked, neither mic's own input, strip or mix row reaches the
+    audio, so showing them would offer controls that do nothing."""
+    linked = [p for p in pairs if p[code_field] in (vec or ())]
+    out, placed = [], set()
+    for row in rows:
+        pair = next((p for p in linked if row[code_field] in p["pair"]), None)
+        if pair is None:
+            out.append(row)
+        elif pair[code_field] not in placed:
+            placed.add(pair[code_field])
+            out.append(pair)
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class MatrixSpec:
     """Routing-matrix shape for one device.
@@ -76,7 +92,7 @@ class MatrixSpec:
     sources: tuple = ()
     # Rows that exist only in Expanded. KEPT OUT OF `sources` on purpose, because `sources` is the
     # DISPLAY list and offering four permanently silent rows across every output is a lot of grid
-    # for a screen reader to walk past for nothing. The page asks `sources_for`; anything that
+    # for a screen reader to walk past for nothing. The page asks `shown_sources`; anything that
     # READS or WRITES the grid asks `all_sources`, because the grid carries all 30 source rows on
     # the wire in both modes.
     expanded_sources: tuple = ()
@@ -84,7 +100,17 @@ class MatrixSpec:
     # feeds FaderSpec.expanded_relabel. Carried here too so the matrix cannot drift from the
     # Channels page, which is the exact fault this whole table exists to make impossible.
     expanded_relabel: tuple = ()
+    # One row per stereo pair the desk can link, shaped like a `sources` entry plus `pair`, the two
+    # mic codes it joins. A LINKED PAIR IS HEARD THROUGH ITS OWN ROW, MIX[13 * pair code + output],
+    # and its two mics' rows reach nothing (RODECASTER_PROTOCOL 5), so a page shows it in their
+    # place (`shown_sources`) and whatever mutes or isolates a source must cover it.
+    pair_sources: tuple = ()
     outputs: tuple = ()
+
+    @property
+    def channel_sources(self) -> tuple:
+        """Every row but the pairs', in either USB mode."""
+        return tuple(self.sources) + tuple(self.expanded_sources)
 
     @property
     def all_sources(self) -> tuple:
@@ -99,7 +125,17 @@ class MatrixSpec:
 
         No relabelling: a scheme is keyed, so the Expanded names would be decoration here, and in
         Standard they would be wrong."""
-        return tuple(self.sources) + tuple(self.expanded_sources)
+        return self.channel_sources + tuple(self.pair_sources)
+
+    @property
+    def named_sources(self) -> tuple:
+        """`all_sources` under the labels Expanded gives them, for finding or naming one."""
+        return self.sources_for(True) + tuple(self.pair_sources)
+
+    def shown_sources(self, expanded: bool, vec) -> tuple:
+        """The matrix rows to SHOW for the fader layout `vec`: `sources_for`, with each linked pair
+        in place of its two mics."""
+        return _with_linked_pairs(self.sources_for(expanded), self.pair_sources, "index", vec)
 
     @property
     def all_source_indices(self) -> tuple:
@@ -108,9 +144,9 @@ class MatrixSpec:
             else tuple(self.source_indices)
 
     def sources_for(self, expanded: bool) -> tuple:
-        """The matrix rows to SHOW. Expanded adds Game, Music, A and B and renames USB 1; they are
-        real cross-points in both modes, but offering four dead rows across every output is a lot
-        of grid for a screen reader to walk past for nothing."""
+        """The matrix rows offered with no pair linked. Expanded adds Game, Music, A and B and
+        renames USB 1; they are real cross-points in both modes, but offering four dead rows across
+        every output is a lot of grid for a screen reader to walk past for nothing."""
         rows = tuple(self.sources) + (tuple(self.expanded_sources) if expanded else ())
         if not expanded:
             return rows
@@ -414,6 +450,13 @@ def _expanded_matrix_source_view(table) -> tuple:
                  if c.in_matrix and c.expanded_only)
 
 
+def _pair_source_view(rows, stereo_pairs) -> tuple:
+    """A matrix row per stereo pair, keyed as `DeviceModel.pair_channels` names it."""
+    key = {r["index"]: r["key"] for r in rows}
+    return tuple({"index": code, "key": f"{key[lo]}+{key[up]}", "label": label, "pair": (lo, up)}
+                 for code, lo, up, label in stereo_pairs)
+
+
 def _assignable_view(table) -> tuple:
     """(code, label) for the fader dropdown, IN CODE ORDER - which is also the gap-fill order used
     when tidying a messy layout, so it wants to be the desk's own numbering and not a UI whim."""
@@ -692,19 +735,9 @@ class DeviceModel:
 
     def shown_channels(self, expanded: bool, vec) -> tuple:
         """The Channels page's list for the fader layout `vec`: `ui_channels_for`, with each pair
-        that `vec` holds in place of the two mics it joins, where the lower mic was. While linked,
-        neither mic's own input or strip reaches the audio, so showing them would offer controls
-        that do nothing."""
-        linked = [p for p in self.pair_channels if p["source_code"] in (vec or ())]
-        out, placed = [], set()
-        for c in self.ui_channels_for(expanded):
-            pair = next((p for p in linked if c["source_code"] in p["pair"]), None)
-            if pair is None:
-                out.append(c)
-            elif pair["name"] not in placed:
-                placed.add(pair["name"])
-                out.append(pair)
-        return tuple(out)
+        that `vec` holds in place of the two mics it joins (`_with_linked_pairs`)."""
+        return _with_linked_pairs(self.ui_channels_for(expanded), self.pair_channels,
+                                  "source_code", vec)
 
     def ui_channels_for(self, expanded: bool) -> tuple:
         """The channel list to SHOW, given whether the desk is in Expanded.
@@ -819,7 +852,9 @@ PRO2 = DeviceModel(
                       source_indices=_matrix_index_view(CHANNELS_PRO2), row_stride=13,
                       sources=PRO2_MATRIX_SOURCES,
                       expanded_sources=PRO2_MATRIX_EXPANDED_SOURCES,
-                      expanded_relabel=_relabel_view(CHANNELS_PRO2), outputs=PRO2_MATRIX_OUTPUTS),
+                      expanded_relabel=_relabel_view(CHANNELS_PRO2),
+                      pair_sources=_pair_source_view(PRO2_MATRIX_SOURCES, PRO2_FADERS.stereo_pairs),
+                      outputs=PRO2_MATRIX_OUTPUTS),
     # The caps not listed on DeviceModel.caps:
     # "chain_follow": a fader move also moves that channel's processing/effects chain to the strip
     # it lands on.
@@ -863,7 +898,9 @@ DUO = DeviceModel(
                       source_indices=_matrix_index_view(CHANNELS_DUO), row_stride=13,
                       sources=DUO_MATRIX_SOURCES,
                       expanded_sources=DUO_MATRIX_EXPANDED_SOURCES,
-                      expanded_relabel=_relabel_view(CHANNELS_DUO), outputs=DUO_MATRIX_OUTPUTS),
+                      expanded_relabel=_relabel_view(CHANNELS_DUO),
+                      pair_sources=_pair_source_view(DUO_MATRIX_SOURCES, DUO_FADERS.stereo_pairs),
+                      outputs=DUO_MATRIX_OUTPUTS),
     # What establishes each on this desk:
     # "processing": console capture on six channels, CHANNEL[strip] with the empty strips leaving
     # gaps, and echoOn on Mic 2 at EFFECTS_PARAMETERS[1].

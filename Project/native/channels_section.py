@@ -6,7 +6,6 @@ parameter groups and effects, as the channel has them.
 """
 import wx
 
-import channels
 from native.channel_jobs import LevelCheck
 from native.channel_tabs import build_tabs
 from native.pages import MessagePage, Page, gap, page_body
@@ -131,7 +130,6 @@ class ChannelPage(wx.Panel):
         self.frame = section.frame
         self.name = rec["name"]
         self.rec = rec
-        self.is_pair = "pair" in (channels.ui_channel(self.name) or {})
         sizer, parent = page_body(self, grow=True)
         self.book = wx.Notebook(parent)
         sizer.Add(self.book, 1, wx.EXPAND | wx.ALL, gap(4))

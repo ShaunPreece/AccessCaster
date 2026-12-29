@@ -12,7 +12,6 @@ import time
 import devices
 import diagnostics
 import meters
-import output_mixes
 import rcp_read
 import rcp_transfer
 from desk_labels import CUSTOM
@@ -78,9 +77,6 @@ class ChatIsolation:
     def __init__(self, keep_source: int):
         self.keep = keep_source
         self.chat = rcp_transfer.CROSS_POINT_OUTPUT_INDEX["Chat"]
-        # `all_sources`: isolating one channel means every OTHER row out, and in Expanded four of
-        # them carry the computer's own audio. Leaving those in measures the screen reader.
-        self.sources = [x["index"] for x in output_mixes.active_matrix().all_sources]
         self.level = 1.0
         self.mode_before = None
         self.excluded_before = {}
@@ -113,7 +109,12 @@ class ChatIsolation:
         excl = [bool(v) for v in rcp_read.block_values(blob, m.block, "mixDisabled", "bool")]
         if len(excl) != m.cell_count:
             raise RuntimeError(rcp_read.matrix_shape_refusal(blob, "the Chat mix"))
-        got = {src: excl[m.row_stride * src + self.chat] for src in self.sources}
+        # Isolating one channel means every OTHER row that can carry sound out: a linked pair's own
+        # row, and the Expanded four, which carry the computer's audio. Leaving those in measures
+        # the screen reader.
+        vec = rcp_read.strip_values(blob, "channelInputSource")
+        got = {s["index"]: excl[m.row_stride * s["index"] + self.chat]
+               for s in m.shown_sources(True, vec)}
         lv = rcp_read.read_matrix_levels(blob)
         if not lv.get("ok"):
             raise RuntimeError(lv.get("reason") or "could not read the mix levels")
@@ -136,9 +137,9 @@ class ChatIsolation:
                 self.changed = True
                 rcp_transfer.set_output_routing(self.chat, CUSTOM)
                 time.sleep(0.3)
-            for src in self.sources:
+            for src, was in self.excluded_before.items():
                 want = (src != self.keep)
-                if self.excluded_before.get(src) != want:
+                if was != want:
                     self.changed = True
                     rcp_transfer.set_cross_point_excluded(self.chat, src, want)
                     time.sleep(0.05)
@@ -165,9 +166,8 @@ class ChatIsolation:
             self._release()
             return True
         try:
-            for src in self.sources:
-                rcp_transfer.set_cross_point_excluded(self.chat, src,
-                                                      self.excluded_before.get(src, False))
+            for src, was in self.excluded_before.items():
+                rcp_transfer.set_cross_point_excluded(self.chat, src, was)
                 time.sleep(0.05)
             if self.mode_before != 2:
                 rcp_transfer.set_output_routing(self.chat, self.mode_before)

@@ -385,7 +385,7 @@ class _SourceEditor:
         self._moved = None               # (output, source) the slider last moved for
         self.list = labelled(parent, sizer, "Source", lambda p: wx.Choice(
             p, choices=[s["label"] for s in sources]))
-        select(self.list, max(previous.list.GetSelection(), 0) if previous else 0)
+        select(self.list, self._same_source(previous))
         self.list.Bind(wx.EVT_CHOICE, lambda _e: self.show(retarget=True))
         self.mute = Switch(
             page, parent, sizer, "Mute",
@@ -404,6 +404,15 @@ class _SourceEditor:
         # Bound after the Slider's own handler, so it runs first: a write still waiting when
         # another source is chosen goes to the source it was moved for.
         self.level.slider.Bind(wx.EVT_SLIDER, self._on_slider)
+
+    def _same_source(self, previous):
+        """Where `previous`'s chosen source is in this list, which linking or unlinking a pair
+        rearranges: a mic now in a pair is found at the pair, and a pair now apart at its lower
+        mic."""
+        if previous is None or not previous.sources:
+            return 0
+        carried = set(previous.sources[max(previous.list.GetSelection(), 0)]["carries"])
+        return next((n for n, s in enumerate(self.sources) if carried & set(s["carries"])), 0)
 
     def _reread(self, _reply):
         """A link request is a record, not a property write, so what it does to mixLink and the

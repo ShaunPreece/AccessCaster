@@ -20,7 +20,12 @@ by its matrix index, for two reasons:
   - the matrix row IS the source code, so a key is stable across a fader reorder. Nothing about a
     scheme changes when you move a channel to another fader.
 
-AND THE SAME SHAPE IN EITHER USB MODE. Capture and apply walk `MatrixSpec.all_sources`, which
+A LINKED PAIR'S CELL IS KEPT ONLY WHILE IT IS LINKED, and stands for what the desk plays: the pair
+is heard through its own row and its two mics' rows reach nothing. Applied to a desk linked otherwise,
+a scheme still means what was heard (`_for_layout`): a pair it does not name takes its lower mic's
+cell, and one that is not linked now gives its cell to both of its mics.
+
+AND THE SAME SHAPE IN EITHER USB MODE. Capture and apply walk `MatrixSpec.channel_sources`, which
 includes RODE's four Expanded rows whether the desk is in Expanded or not, because the desk
 publishes their cross-points either way. Walking the narrower DISPLAY list would make a scheme
 depend on the mode it was captured in: one saved in Standard holds no Virtual A cell, so applying it
@@ -120,6 +125,9 @@ def capture(safe: str, blob: bytes, device=None, only: str = "") -> dict:
     carries no audio, and re-including it relinks it to the fader anyway - but it drifts as the
     faders move, so recording it makes a scheme fail to round-trip against its own read-back for a
     difference nobody can hear.
+
+    A PAIR IS RECORDED ONLY WHILE LINKED. An unlinked pair's row carries nothing, and one never
+    linked holds the placeholder level "-1|0", which is not a level to write back.
     """
     dev = device or devices.get_active_device()
     m = dev.matrix
@@ -133,11 +141,13 @@ def capture(safe: str, blob: bytes, device=None, only: str = "") -> dict:
     if not lv.get("ok"):
         return {"ok": False, "message": lv.get("reason", "The mix levels could not be read.")}
 
+    on_faders = set(rcp_read.strip_values(blob, "channelInputSource"))
+    rows = m.channel_sources + tuple(p for p in m.pair_sources if p["index"] in on_faders)
     outputs = {}
     for out in wanted:
         oi = out["index"]
         srcs = {}
-        for src in m.all_sources:
+        for src in rows:
             si = src["index"]
             excluded = bool(st["excluded"].get(oi, {}).get(si))
             if excluded:
@@ -193,12 +203,14 @@ _CHAT_KEEP_SOURCE_KEY = "Mic1"
 
 
 def _all_included(m) -> dict:
-    """Every source of this desk included and following its fader."""
-    return {s["key"]: {"excluded": False, "linked": True} for s in m.all_sources}
+    """Every source of this desk included and following its fader. No pair is named here or in any
+    built-in: each takes its lower mic's cell when the scheme is applied."""
+    return {s["key"]: {"excluded": False, "linked": True} for s in m.channel_sources}
 
 
-def builtins(device=None) -> list:
-    """[{id, name, description, destructive, scheme}] for the connected desk, reading order.
+def builtins(device=None, vec=()) -> list:
+    """[{id, name, description, destructive, scheme}] for the connected desk, reading order. `vec`
+    is the fader layout, so a description names the pair Mic 1 is linked into.
 
     `destructive` marks the one that wipes mixes the user set by hand, so the page can confirm
     before applying it rather than deciding that itself.
@@ -227,24 +239,28 @@ def builtins(device=None) -> list:
     })
 
     chat = next((o for o in m.outputs if o["key"] == "Chat"), None)
-    if chat is not None and any(s["key"] == _CHAT_KEEP_SOURCE_KEY for s in m.all_sources):
+    if chat is not None and any(s["key"] == _CHAT_KEEP_SOURCE_KEY for s in m.channel_sources):
         # 2. Chat = my mic only. The accessibility preset: a co-host on the Chat output hears you
         #    and nothing else, so your screen reader (which reaches the desk through USB 1 or the
-        #    SMART pads) does not go down the line.
+        #    SMART pads) does not go down the line. A pair linked from Mic 1 is kept whole: the desk
+        #    has no row that carries half of it.
+        kept = next((p["label"] for p in m.pair_sources
+                     if p["index"] in (vec or ()) and p["key"].startswith(
+                         f"{_CHAT_KEEP_SOURCE_KEY}+")), "Mic 1")
         out.append({
             "id": BUILTIN_CHAT_MIC_ONLY,
             "name": "Chat = my mic only",
-            "description": ("Only Mic 1 goes to the Chat output, so a co-host does not hear your "
+            "description": (f"Only {kept} goes to the Chat output, so a co-host does not hear your "
                             "screen reader. No other output is touched."),
             "destructive": False,
-            # `all_sources`, so the Expanded four are excluded too. The whole point of this preset
-            # is that a screen reader does not go down the line, and in Expanded the screen reader
-            # arrives on one of those four rather than on USB 1.
+            # `channel_sources`, so the Expanded four are excluded too. The whole point of this
+            # preset is that a screen reader does not go down the line, and in Expanded the screen
+            # reader arrives on one of those four rather than on USB 1.
             "scheme": {"outputs": {"Chat": {
                 "mode": CUSTOM,
                 "sources": {s["key"]: {"excluded": s["key"] != _CHAT_KEEP_SOURCE_KEY,
                                        "linked": True}
-                            for s in m.all_sources},
+                            for s in m.channel_sources},
             }}},
         })
         # 3. Chat back to normal: MIX MINUS, which is Chat's normal state, and only the Chat output
@@ -268,6 +284,28 @@ def builtin(scheme_id: str, device=None):
 
 # ---- apply (device writes; THE CALLER HOLDS THE HID LOCK) --------------------------------------
 
+def _for_layout(cells: dict, m, on_faders: set) -> dict:
+    """One output's `sources` cells for the pairs linked now, which may not be the ones linked when
+    the scheme was saved. The result has a cell for every pair whose lower mic has one.
+
+    An UNLINKED pair's row gets the mute alone. It carries nothing yet, but it is what will be heard
+    once the pair is linked, so leaving it out would let two muted mics into the mix on the next
+    link."""
+    out = dict(cells)
+    keys = {s["index"]: s["key"] for s in m.channel_sources}
+    for pair in m.pair_sources:
+        if pair["key"] in cells and pair["index"] not in on_faders:
+            for code in pair["pair"]:
+                out[keys[code]] = cells[pair["key"]]
+    for pair in m.pair_sources:
+        linked = pair["index"] in on_faders
+        cell = cells.get(pair["key"]) if linked else None
+        cell = cell or out.get(keys[pair["pair"][0]])
+        if cell is not None:
+            out[pair["key"]] = cell if linked else {"excluded": bool(cell.get("excluded"))}
+    return out
+
+
 def apply(scheme: dict, device=None, pace: float = WRITE_PACE, on_source_write=None) -> dict:
     """Write a scheme to the desk. Returns
     {ok, outputs: [label...], skipped: [key...], applied: int, failed: int}.
@@ -289,6 +327,8 @@ def apply(scheme: dict, device=None, pace: float = WRITE_PACE, on_source_write=N
     m = dev.matrix
     out_by_key = {o["key"]: o for o in m.outputs}
     src_by_key = {s["key"]: s for s in m.all_sources}
+    on_faders = set(rcp_read.strip_values(rcp_read.read_model_stable(fresh=True),
+                                          "channelInputSource"))
     applied = failed = 0
     touched, skipped = [], []
 
@@ -320,7 +360,7 @@ def apply(scheme: dict, device=None, pace: float = WRITE_PACE, on_source_write=N
             mode = int(out.get("default_mode", 0))
         if mode is not None:
             attempt(lambda oi=oi, mode=mode: rcp_transfer.set_output_routing(oi, mode))
-        for skey, cell in (ospec.get("sources") or {}).items():
+        for skey, cell in _for_layout(ospec.get("sources") or {}, m, on_faders).items():
             src = src_by_key.get(skey)
             if src is None:
                 if skey not in skipped:
@@ -398,9 +438,10 @@ def describe(scheme: dict, device=None, expanded: bool = False) -> str:
     `expanded` is the desk's USB mode, and it changes nothing but the SOURCE COUNT. A scheme stores
     every row the grid carries, while the page shows RODE's Expanded four only in Expanded, so
     "1 of 13" in Standard would quote a denominator nobody can see. The same filter drops a row
-    belonging to another desk, which `apply` would skip anyway."""
+    belonging to another desk, which `apply` would skip anyway, and counts a pair saved linked as
+    the one source it was."""
     dev = device or devices.get_active_device()
-    shown = {s["key"] for s in dev.matrix.sources_for(expanded)}
+    m = dev.matrix
     out_by_key = {o["key"]: o for o in dev.matrix.outputs}
     found, missing = [], []
     for okey, ospec in (scheme.get("outputs") or {}).items():
@@ -413,7 +454,10 @@ def describe(scheme: dict, device=None, expanded: bool = False) -> str:
     def one(out, ospec) -> str:
         mode = ospec.get("mode")
         if mode == CUSTOM:
-            srcs = {k: c for k, c in (ospec.get("sources") or {}).items() if k in shown}
+            cells = ospec.get("sources") or {}
+            linked = [p["index"] for p in m.pair_sources if p["key"] in cells]
+            srcs = {s["key"]: cells[s["key"]] for s in m.shown_sources(expanded, linked)
+                    if s["key"] in cells}
             kept = [k for k, c in srcs.items() if not c.get("excluded")]
             what = f"a custom mix carrying {len(kept)} of {len(srcs)} sources"
         elif mode == MIX_MINUS:

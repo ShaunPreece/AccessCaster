@@ -11,6 +11,7 @@ from __future__ import annotations
 import announcer
 import channels
 import desk_access
+import desk_model
 import devices
 import rcp_read
 import rcp_transfer
@@ -39,7 +40,7 @@ def _matrix_output(idx: int):
 
 
 def _matrix_source(idx: int):
-    return next((s for s in active_matrix().sources_for(True) if s["index"] == idx), None)
+    return next((s for s in active_matrix().named_sources if s["index"] == idx), None)
 
 
 def write_gate():
@@ -50,11 +51,13 @@ def write_gate():
                      f"matrix is read-only here.")
 
 
-def matrix_model() -> dict:
-    """Static layout of the output mix matrix for the UI, for the CONNECTED device."""
+def matrix_model(vec) -> dict:
+    """The layout of the output mix matrix for the UI, for the CONNECTED device and the fader layout
+    `vec`: a stereo pair linked there is a source in place of its two mics. A source's `carries`
+    are the codes heard through it, a pair's two mics or its own."""
     m = active_matrix()
     outputs = m.outputs
-    sources = m.sources_for(channels.usb_expanded())
+    sources = m.shown_sources(channels.usb_expanded(), vec)
     read_only = write_gate() is not None
     # The read-only variant of this note reaches a desk without the cap, instead of the page
     # promising writes it cannot do.
@@ -71,7 +74,8 @@ def matrix_model() -> dict:
                      "modes": [[m, OUTPUT_MODE_LABEL[m]] for m in (MAIN_MIX, MIX_MINUS, CUSTOM)
                                if m != MIX_MINUS or o["mixminus"]]}
                     for o in outputs],
-        "sources": [{"key": s["key"], "index": s["index"], "label": s["label"]} for s in sources],
+        "sources": [{"key": s["key"], "index": s["index"], "label": s["label"],
+                     "carries": list(s.get("pair") or (s["index"],))} for s in sources],
         "read_only": read_only,
         "note": note,
     }
@@ -249,7 +253,7 @@ def read_routing_schemes() -> dict:
             "builtins": [{"id": b["id"], "name": b["name"], "description": b["description"],
                           "scope": routing_schemes.scope_text(b["scheme"]),
                           "destructive": b["destructive"]}
-                         for b in routing_schemes.builtins()],
+                         for b in routing_schemes.builtins(vec=desk_model.strip_vector())],
             "saved": saved}
 
 

@@ -3,6 +3,11 @@ AccessCaster - the main mix clip warning, the window's one background meter: a s
 Announcements that says "Main mix clipping" when the desk's main recording stream reaches full
 scale. Fixed thresholds, no stream to choose. Its words go through speech.say, so they follow the
 announcer, recordings included. The metering itself is meters.py.
+
+IT HOLDS A RECORDING STREAM OPEN ON THE DESK, and on Windows RODE's ASIO driver cannot open the desk
+while any program holds its main input or output: it reports no inputs and no outputs. So the
+warning takes the main mix and nothing else, and waits while the desk sends its channels separately,
+which is how a DAW records it over ASIO.
 """
 
 from __future__ import annotations
@@ -34,15 +39,29 @@ def clip_warning_on() -> bool:
     return bool(settings_file.load().get("clip_warning", False))
 
 
+MULTITRACK_PAUSE = ("It is paused while the desk sends each channel separately, because the main "
+                    "mix is not an audio input of its own then.")
+
+
+def _inputs(found: dict) -> list:
+    return [s for s in found.get("streams") or [] if s.get("flow") == meters.RECORDING]
+
+
 def _main_mix_stream(found: dict):
     """The desk's main mix recording endpoint, or None. Where roles come from names, the first
-    recording endpoint stands in when none is named the main mix; where they come from the
-    hardware, nothing else is taken for it."""
-    inputs = [s for s in found.get("streams") or [] if s.get("flow") == meters.RECORDING]
+    recording endpoint with no role stands in when none is named the main mix; where they come from
+    the hardware, nothing else is taken for it. One known to be something else never is."""
+    inputs = _inputs(found)
     main = [s for s in inputs if s.get("role") == "main"]
-    if main or meters.ROLES_FROM_HARDWARE:
-        return (main or [None])[0]
-    return (inputs or [None])[0]
+    if _multitrack(found) and not main:
+        return None
+    if not main and not meters.ROLES_FROM_HARDWARE:
+        main = [s for s in inputs if not s.get("role")]
+    return (main or [None])[0]
+
+
+def _multitrack(found: dict) -> bool:
+    return any(s.get("role") == "multitrack" for s in _inputs(found))
 
 
 def _clip_start() -> str:
@@ -53,7 +72,8 @@ def _clip_start() -> str:
         return found["reason"] or "The desk's audio is not available."
     stream = _main_mix_stream(found)
     if stream is None:
-        return "The desk is offering no main mix recording stream."
+        return (MULTITRACK_PAUSE if _multitrack(found)
+                else "The desk is offering no main mix recording stream.")
     w = meters.Watcher(stream["id"], speech.say, clip_at=CLIP_AT,
                        warn_silence=False, clip_sound=False, label="Main mix")
     if not w.start():
@@ -123,7 +143,10 @@ def action_set_clip_warning(on: bool) -> dict:
     if not on:
         return {"ok": True, "clip_warning": False, "message": "Clipping will not be announced."}
     found = meters.desk_streams()
-    later = "" if found["ok"] else (f" It starts once the desk's audio is available: "
-                                    f"{found['reason']}")
+    later = ""
+    if not found["ok"]:
+        later = f" It starts once the desk's audio is available: {found['reason']}"
+    elif _multitrack(found) and _main_mix_stream(found) is None:
+        later = f" {MULTITRACK_PAUSE}"
     return {"ok": True, "clip_warning": True,
             "message": "The main mix will be announced when it clips." + later}

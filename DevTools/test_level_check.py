@@ -230,8 +230,9 @@ desk = {"mode": 2, "excl": {}, "fail": False}
 
 
 def fake_snapshot(self):
-    return (desk["mode"], {s: desk["excl"].get(s, False) for s in self.sources},
-            {s: {"level": 1.0} for s in self.sources})
+    rows = devices.get_active_device().matrix.all_source_indices
+    return (desk["mode"], {s: desk["excl"].get(s, False) for s in rows},
+            {s: {"level": 1.0} for s in rows})
 
 
 def fake_exclude(_output, src, on):
@@ -279,8 +280,8 @@ with patched((meters, {"ROLES_FROM_HARDWARE": True})):
     check("with no main stream where roles come from the hardware, nothing",
           clip_warning._main_mix_stream({"streams": streams["streams"][:2]}), None)
 with patched((meters, {"ROLES_FROM_HARDWARE": False})):
-    check("with no main stream where roles come from names, the first recording stream",
-          clip_warning._main_mix_stream({"streams": streams["streams"][:2]})["id"], "chat")
+    check("nor where they come from names, with only Chat to take",
+          clip_warning._main_mix_stream({"streams": streams["streams"][:2]}), None)
 check("with no recording stream, nothing",
       clip_warning._main_mix_stream({"streams": streams["streams"][:1]}), None)
 
@@ -291,7 +292,8 @@ for name, flow, want in (
         ("RODECaster Pro II Chat", meters.RECORDING, "chat"),
         ("Speakers (RODECaster Pro II Chat)", meters.PLAYBACK, ""),
         ("Speakers (RODECaster Pro II Main Stereo)", meters.PLAYBACK, ""),
-        ("Microphone (RODECaster Pro II Main Multitrack)", meters.RECORDING, ""),
+        ("Microphone (RODECaster Pro II Main Multitrack)", meters.RECORDING, "multitrack"),
+        ("Speakers (RODECaster Pro II Main Multitrack)", meters.PLAYBACK, ""),
         ("Headset Chat Microphone", meters.RECORDING, "")):
     check(f"{name}, {flow}: {want or 'none'}", meters.named_role(name, flow), want)
 made = {}

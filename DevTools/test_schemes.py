@@ -17,6 +17,7 @@ import tempfile
 import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
 import _testkit
 import channels
+import chat_isolation
 import devices
 import fake_model
 import output_mixes
@@ -31,14 +32,20 @@ class capture_writes:
 
     The set_cross_point_* writers are replaced WHOLE, which also removes their
     _check_cross_point guard - that guard is the subject of its own test below, and leaving it in
-    here would make an out-of-range write raise instead of showing up in the log."""
+    here would make an out-of-range write raise instead of showing up in the log.
 
-    def __init__(self):
+    `on_faders` is the layout the desk reads back, which apply asks for to learn what is linked."""
+
+    def __init__(self, on_faders=(0, 1, 2, 3)):
         self.log = []
+        self.on_faders = on_faders
 
     def __enter__(self):
         log = self.log
-        self._patch = patched((rcp_transfer, {
+        layout = fake_model.node("Rodecaster", (), [
+            fake_model.node("CHANNEL", {"channelInputSource": code}) for code in self.on_faders])
+        self._patch = patched((rcp_read, {"read_model_stable": lambda fresh=False: layout}),
+                              (rcp_transfer, {
             "set_output_routing": lambda o, m: log.append(("mode", o, m)),
             "set_cross_point_excluded": lambda o, s, ex: log.append(("xpt", o, s, ex)),
             "set_cross_point_level": lambda o, s, v: log.append(("level", o, s, round(v, 3))),
@@ -77,7 +84,10 @@ MODES[HP1_OUT] = 2
 # EVERY row a scheme covers, off the device model rather than written out: that is the wide,
 # mode-independent set (the nine plus RODE's four Expanded rows), and a fixture narrower than the
 # reader walks fabricates "included" for the rows it leaves out.
-PRO2_SOURCES = devices.PRO2.matrix.all_source_indices
+# The pairs are apart: no pair is linked on this desk, and a scheme holds one only while it is.
+PRO2_SOURCES = tuple(s["index"] for s in devices.PRO2.matrix.channel_sources)
+PAIR_12, PAIR_23, PAIR_34 = (p["index"] for p in devices.PRO2.matrix.pair_sources)
+ALL_ROWS = devices.PRO2.matrix.all_source_indices
 
 
 def cell(o, s):
@@ -260,10 +270,11 @@ check_true("apply reports ok", res["ok"])
 check("only the output the scheme names is touched", res["outputs"], ["Chat output"])
 check("its mode is written FIRST (leaving Custom would discard the cross-points)",
       w.log[0], ("mode", 8, 2))
-check("every source of the desk is set on that output", len(w.xpts()), len(PRO2_SOURCES))
+check("every source of the desk is set on that output, the pairs' rows included",
+      len(w.xpts()), len(ALL_ROWS))
 check("Mic 1 included, the rest excluded",
       sorted({(s, ex) for _k, _o, s, ex in w.xpts()}),
-      sorted([(s, s != MIC1_SRC) for s in PRO2_SOURCES]))
+      sorted([(s, s not in (MIC1_SRC, PAIR_12)) for s in ALL_ROWS]))
 check("and nothing else was written", w.modes(), [(8, 2)])
 
 print("\nAPPLY: manual levels ride with the mix")
@@ -304,6 +315,83 @@ excluded_level = {"outputs": {"Headphone2": {"mode": 2, "sources": {
 with as_device(devices.PRO2), capture_writes() as w:
     routing_schemes.apply(excluded_level, pace=0)
 check("nor does a source that is excluded from the mix", w.levels(), [])
+
+
+# --- linked pairs: heard through a row of their own -------------------------------------------------
+
+print("\nLINKED PAIRS: the pair's own row is what the desk plays")
+LINKED = (0, 1, PAIR_34, -1)
+p34, m3, m4 = "Mic3+Mic4", "Mic3", "Mic4"
+
+
+def chat_cells(cells, on_faders):
+    """{source code: excluded} as written to Chat for a Custom scheme of `cells`."""
+    with as_device(devices.PRO2), capture_writes(on_faders) as log:
+        routing_schemes.apply({"outputs": {"Chat": {"mode": 2, "sources": cells}}}, pace=0)
+    return {s: ex for _k, _o, s, ex in log.xpts()}, log
+
+
+with as_device(devices.PRO2):
+    mic_only = {x["id"]: x for x in routing_schemes.builtins()}["chat-mic-only"]
+for label, layout, kept in (("Mic 3 + 4 linked", LINKED, {0, PAIR_12}),
+                            ("Mic 1 + 2 linked", (PAIR_12, -1, 2, 3), {0, PAIR_12}),
+                            ("nothing linked", (0, 1, 2, 3), {0, PAIR_12})):
+    got, _log = chat_cells(mic_only["scheme"]["outputs"]["Chat"]["sources"], layout)
+    check(f"Chat = my mic only, {label}: only the rows holding Mic 1 are in",
+          {s for s, ex in got.items() if not ex}, kept)
+with as_device(devices.PRO2):
+    named = {x["id"]: x for x in routing_schemes.builtins(vec=[PAIR_12, -1, 2, 3])}["chat-mic-only"]
+check_true("and with Mic 1 in a pair, the description says the pair goes",
+           named["description"].startswith("Only Mic 1 + 2 goes to the Chat output"),
+           named["description"])
+
+IN, OUT = {"excluded": False, "linked": True}, {"excluded": True}
+OWN = {"excluded": False, "linked": False, "level": 0.4}
+got, _log = chat_cells({m3: IN, m4: IN, p34: OUT}, LINKED)
+check("a scheme saved with the pair linked puts each row back while it still is",
+      (got[2], got[3], got[PAIR_34]), (False, False, True))
+got, _log = chat_cells({m3: IN, m4: IN, p34: OUT}, (0, 1, 2, 3))
+check("and once it is not, both mics take what the pair had", (got[2], got[3]), (True, True))
+_got, log = chat_cells({m3: OWN, m4: IN}, LINKED)
+check("one saved with the mics apart gives the pair its lower mic's level",
+      ("level", CHAT_OUT, PAIR_34, 0.4) in log.log, True)
+_got, log = chat_cells({m3: OWN, m4: IN}, (0, 1, 2, 3))
+check("but writes no level to a pair that is not linked",
+      [e for e in log.levels() if e[2] == PAIR_34], [])
+
+pair_parts = []
+for i in range(devices.PRO2.matrix.cell_count):
+    s, o = divmod(i, devices.PRO2.matrix.row_stride)
+    lvl = {PAIR_12: "-1|0", PAIR_34: "0.3|0.75"}.get(s, "0.75|0.75")
+    pair_parts += [("mixDisabled", s == PAIR_34 and o == CHAT_OUT), ("mixLevelWithAnchor", lvl),
+                   ("mixLink", s != PAIR_34)]
+pair_blob = fake_model.node("Rodecaster", (), [
+    fake_model.node("CHANNEL", {"channelInputSource": code}) for code in LINKED] + [
+    fake_model.node("MIXMINUSES", [("outputMixMinus", m) for m in MODES]),
+    fake_model.node(MIX, pair_parts)])
+with as_device(devices.PRO2):
+    paired = routing_schemes.capture("paired", pair_blob)["scheme"]
+    said = routing_schemes.describe({"outputs": {"Chat": paired["outputs"]["Chat"]}})
+    state = rcp_read.read_matrix_state(pair_blob)
+check("the grid read covers the pair's row", state["excluded"][CHAT_OUT][PAIR_34], True)
+check("a linked pair is saved: muted in Chat", paired["outputs"]["Chat"]["sources"][p34], OUT)
+check("and at its own level in Headphone 1", paired["outputs"]["Headphone1"]["sources"][p34],
+      {"excluded": False, "linked": False, "level": 0.3})
+check("a pair that is not linked is not saved",
+      [k for k in paired["outputs"]["Chat"]["sources"] if "+" in k], [p34])
+check_true("the description counts the pair as one source, not three",
+           "carrying 8 of 9 sources" in said, said)
+with as_device(devices.PRO2), patched((channels, {"usb_expanded": lambda: False})):
+    model = [(s["label"], s["carries"]) for s in output_mixes.matrix_model(LINKED)["sources"]]
+    apart = [s["label"] for s in output_mixes.matrix_model((0, 1, 2, 3))["sources"]]
+check("the page lists the pair in place of its two mics", model[:4],
+      [("Mic 1", [0]), ("Mic 2", [1]), ("Mic 3 + 4", [2, 3]), ("USB 1 (Main Stereo)", [7])])
+check("and the mics when nothing is linked", apart[:4], ["Mic 1", "Mic 2", "Mic 3", "Mic 4"])
+with as_device(devices.PRO2), patched((rcp_read, {"read_model_stable": lambda fresh=False: pair_blob})):
+    _mode, heard, levels = chat_isolation.ChatIsolation(0)._snapshot()
+check("isolating one channel mutes a linked pair's row, and leaves the two mics' rows alone",
+      [s for s in (0, 1, 2, 3, *(PAIR_12, PAIR_23, PAIR_34)) if s in heard], [0, 1, PAIR_34])
+check("and the pair's own level is there to correct for", levels[PAIR_34]["level"], 0.3)
 
 
 # --- the reason it is keyed by name ----------------------------------------------------------------
@@ -368,7 +456,7 @@ with as_device(devices.PRO2), capture_writes() as w:
 check("every output gets its default mode",
       sorted(w.modes()), sorted((o["index"], o["default_mode"]) for o in devices.PRO2.matrix.outputs))
 check("every cross-point of every output is re-included",
-      len(w.xpts()), len(devices.PRO2.matrix.outputs) * len(PRO2_SOURCES))
+      len(w.xpts()), len(devices.PRO2.matrix.outputs) * len(ALL_ROWS))
 check("and none of them is excluded", [e for e in w.xpts() if e[3]], [])
 
 print("\nDESCRIBE: what the page says before you commit to a scheme")

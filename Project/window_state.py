@@ -40,9 +40,9 @@ def from_dump(blob: bytes) -> dict:
     reply = channel_actions.channels_reply(blob, percent=False)
     if reply.get("ok"):
         reply["matrix"] = rcp_read.read_matrix_state(blob)
-        reply["matrix_model"] = output_mixes.matrix_model()
-        spec = faders.active_faders()
         cis = rcp_read.strip_values(blob, "channelInputSource")
+        reply["matrix_model"] = output_mixes.matrix_model(cis)
+        spec = faders.active_faders()
         layout = [cis[i] if i < len(cis) else None for i in range(spec.count)]
         reply["faders"] = {"model": faders.fader_model(), "layout": layout,
                            "labels": [faders.channel_name(c, spec) for c in layout],

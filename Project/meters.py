@@ -13,8 +13,8 @@ Limits:
 The platform supplies:
   - `list_endpoints()`: every audio endpoint the system knows about, as dicts of "id", "name",
     "flow" (`PLAYBACK` or `RECORDING`), "state" (in words), "active" and "role": "main" for the
-    desk's main mix input, "chat" for its Chat return input, "" for anything else or for an input
-    the platform cannot tell apart. Never raises.
+    desk's main mix input, "chat" for its Chat return input, "multitrack" for its separate channels,
+    "" for anything else or for an input the platform cannot tell apart. Never raises.
   - `remote_session()`: True when this session cannot reach the console's audio devices.
   - `EndpointReader(endpoint_id)`: one endpoint held open for polling, made, read and closed on ONE
     thread. `name`; `is_capture`; `wake_failed`, True when an input's level cannot be read because
@@ -70,11 +70,15 @@ def is_desk_endpoint(name: str) -> bool:
 
 def named_role(name: str, flow: str) -> str:
     """An endpoint's "role" from the name Windows or macOS gives it: "main" for the desk's Main
-    Stereo input, "chat" for its Chat input, "" for anything else."""
+    Stereo input, "chat" for its Chat input, "multitrack" for the Main Multitrack input that takes
+    Main Stereo's place while the desk sends its channels separately, "" for anything else."""
     if flow != RECORDING or not is_desk_endpoint(name):
         return ""
-    if "main stereo" in name.lower():
+    low = name.lower()
+    if "main stereo" in low:
         return "main"
+    if "main multitrack" in low:
+        return "multitrack"
     return "chat" if "Chat" in name else ""
 
 

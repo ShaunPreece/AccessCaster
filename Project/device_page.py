@@ -256,9 +256,10 @@ def _overview_routing(blob: bytes) -> dict:
     # NAMED FROM EVERY SOURCE, COUNTED FROM THE LIVE ONES. The desk keeps a cross-point for Game,
     # Music, A and B in both modes, but in Standard nothing can feed them, so a note that counts
     # them says "USB 2 carries only Game, Music, A and B" about an output that carries nothing at
-    # all.
+    # all. The same goes for a pair that is not linked, and for the two mics of one that is.
     src_label = {s["index"]: s["label"] for s in (dev.matrix.all_sources or ())}
-    live = {s["index"] for s in (dev.matrix.sources_for(channels.usb_expanded()) or ())}
+    vec = rcp_read.strip_values(blob, "channelInputSource")
+    live = {s["index"] for s in dev.matrix.shown_sources(channels.usb_expanded(), vec)}
     notes = []
     for out in (dev.matrix.outputs or ()):
         o = out["index"]

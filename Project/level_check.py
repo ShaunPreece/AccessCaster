@@ -144,7 +144,7 @@ def stop_check() -> None:
 
 def _source(name: str):
     """The matrix source a channel name refers to, or (None, reason)."""
-    src = next((s for s in output_mixes.active_matrix().sources_for(True) if s["key"] == name), None)
+    src = next((s for s in output_mixes.active_matrix().named_sources if s["key"] == name), None)
     if src is None:
         return None, f"{name} is not a channel this desk exposes to the mixes."
     # CHAT IS THE ONE CHANNEL THIS CANNOT DO, and the reason is the mechanism rather than a rule:

@@ -270,12 +270,6 @@ def action_autogain_start(name: str, seconds: float = 0.0) -> dict:
         return gate
     if not channels.is_mic_channel(name):
         return {"ok": False, "message": "Only microphone channels have a gain to set."}
-    # A pair's audio reaches the Chat mix through a row of its own, which the mix grid model does not
-    # carry, so the isolation the measurement depends on cannot be made for it.
-    if "pair" in channels.ui_channel(name):
-        return {"ok": False, "message": (f"Auto gain works on one microphone at a time, and "
-                                         f"{_label(name)} is a linked pair. Unlink it to set each "
-                                         f"microphone's gain, or set the pair's gain yourself.")}
     with _lock:
         if _job and not _job.get("done"):
             return {"ok": False, "message": "Auto gain is already running."}

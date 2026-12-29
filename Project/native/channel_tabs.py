@@ -158,15 +158,12 @@ class SettingsTab(Tab):
                             *field("level_db"), words=lambda db: f"{db} decibels",
                             real_unit=True))
         # Auto gain sets a mic's preamp gain, which nothing else has. The level check works on
-        # every channel but Chat: it listens on the Chat output, which leaves the caller out. Both
-        # hear one channel by isolating its row of the mix grid, and a linked pair's row is not in
-        # the grid model, so a pair has neither.
-        is_pair = page.is_pair
-        if is_mic and not is_pair:
+        # every channel but Chat: it listens on the Chat output, which leaves the caller out.
+        if is_mic:
             auto = wx.Button(self, label="Set gain automatically")
             auto.Bind(wx.EVT_BUTTON, lambda _e: AutoGain(page, auto).run())
             self.sizer.Add(auto, 0, wx.ALL, gap(6))
-        if name != "Chat" and not is_pair:
+        if name != "Chat":
             page.section.level_check.button(self, self.sizer, name)
 
         self.mic_type = None

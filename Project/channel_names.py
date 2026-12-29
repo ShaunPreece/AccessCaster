@@ -187,6 +187,7 @@ def _rename(dev, names: dict):
         matrix, sources=entries(matrix.sources, "key"),
         expanded_sources=entries(matrix.expanded_sources, "key"),
         expanded_relabel=coded(matrix.expanded_relabel),
+        pair_sources=entries(matrix.pair_sources, "key"),
         outputs=tuple(dict(o, label=_output_label(names[o["key"]], o["label"]))
                       if o["key"] in names else o for o in matrix.outputs))
     return replace(dev, fader=fader, matrix=matrix,

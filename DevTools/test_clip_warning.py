@@ -79,14 +79,40 @@ with patched((clip_warning, {"clip_warning_on": lambda: True}),
     check("and never kept", clip_warning._clip_watcher, None)
 
 print("THE MAIN MIX STREAM: named, or taken from the hardware")
-chat_only = {"streams": [{"id": "in-chat", "name": "Chat", "flow": meters.RECORDING, "role": "chat"}]}
+
+
+def inputs(*roles) -> dict:
+    return {"ok": True, "reason": "", "streams": [
+        {"id": f"in-{role or 'unknown'}", "name": role, "flow": meters.RECORDING, "role": role}
+        for role in roles]}
+
+
 with patched((meters, {"ROLES_FROM_HARDWARE": False})):
-    check("where roles come from names, the first input stands in for a missing main mix",
-          clip_warning._main_mix_stream(chat_only)["id"], "in-chat")
+    check("where roles come from names, an input of no known role stands in for a missing main mix",
+          clip_warning._main_mix_stream(inputs("chat", ""))["id"], "in-unknown")
+    check("but Chat never does", clip_warning._main_mix_stream(inputs("chat")), None)
+    # Windows lists the desk's inputs in no fixed order, and RODE's ASIO driver finds no inputs or
+    # outputs while anything holds the multitrack one.
+    for order in (("multitrack", "chat"), ("chat", "multitrack"), ("", "multitrack")):
+        check(f"with the channels sent separately, nothing is opened: {order}",
+              clip_warning._main_mix_stream(inputs(*order)), None)
 with patched((meters, {"ROLES_FROM_HARDWARE": True})):
     check("where they come from the hardware, nothing else is taken for it",
-          clip_warning._main_mix_stream(chat_only), None)
+          clip_warning._main_mix_stream(inputs("chat", "")), None)
     check("and the main mix is taken when it is there",
           clip_warning._main_mix_stream(STREAMS)["id"], "in-main")
+
+print("SWITCHED ON WHILE THE CHANNELS ARE SENT SEPARATELY")
+saved = {}
+FakeWatcher.made.clear()
+with patched((meters, {"desk_streams": lambda: inputs("chat", "multitrack"), "Watcher": FakeWatcher}),
+             (clip_warning.settings_file, {"update": saved.update})):
+    reply = clip_warning.action_set_clip_warning(True)
+    check("the setting is kept", saved, {"clip_warning": True})
+    check("the reply says the warning is paused, and why", reply["message"],
+          f"The main mix will be announced when it clips. {clip_warning.MULTITRACK_PAUSE}")
+    check("and the supervisor gives the same reason", clip_warning._clip_start(),
+          clip_warning.MULTITRACK_PAUSE)
+    check("with no meter opened", FakeWatcher.made, [])
 
 sys.exit(_testkit.finish())

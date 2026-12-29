@@ -714,7 +714,8 @@ OUTPUT INDICES:
 SOURCE INDICES (channelInputSource source codes, NOT fader display order):
   Pro II: Mic1..Mic4 = 0..3, USB1 = 7, Chat = 8, USB2 = 9, Bluetooth = 10,
     SMARTpads = 11, CallMe 1 = 16 (MEASURED: muting it moved nodes 284 to 296,
-    0x4C + 13*16 + 0..12). 4/5/6 are the stereo-linked pairs (6.5) and 12-15 the
+    0x4C + 13*16 + 0..12). 4/5/6 are the stereo-linked pairs, each heard through
+    its own row while linked (6.5), and 12-15 the
     Expanded inputs Game, Music, A and B.
   Duo: exposed sources 0,1,2,7,8,9,10,11 (Mic1, Mic2, Headset, USB1, Chat, USB2,
     Bluetooth, SMARTpads); sources 3-6 and 12+ are placeholders.
@@ -1127,6 +1128,12 @@ voice almost to silence, and 55 -> 25 at INPUTSOURCE[0] (Mic 1's own) changed no
 So linking moves the gain to whatever the pair's node holds: 50 on a node never touched,
 whatever the lower mic was set to. Phantom, polarity and mic type sit on the same node
 and are taken to follow it; not yet heard (no condenser was attached).
+MIX ROW: a linked pair is heard through ITS OWN row of the routing matrix, MIX[13 * pair code +
+output], not the two mics' rows. MEASURED on a Pro II, fw 1.7.7, 29th December 2026, Mic 1 + 2
+linked, at the Chat output in Custom: mixDisabled on both mics' rows changed nothing, and on the
+pair's row it silenced the pair with both mics' rows still in. The row keeps its mixDisabled while
+the pair is not linked: set then, it still holds once the pair is linked. A row whose pair has
+never been linked reads mixLevelWithAnchor "-1|0", and a link or unlink request leaves it so.
 PAN: a linked pair is a stereo source and pans by channelPanL / channelPanR on its strip
 (defaults 0.0 and 1.0, so the lower mic is hard left). EAR-PROVEN the same day: the left
 leg to 0.5 moved Mic 1 from the left ear to the middle, and channelPan at 1.0 did nothing.

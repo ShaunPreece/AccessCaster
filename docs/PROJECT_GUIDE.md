@@ -1006,6 +1006,15 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   pad names, storage volume names, `sipUnitName`, `systemName` and StreamerX preset names. So "Game"
   cannot be renamed on the desk, by us or by RODE's app, and a rename in Windows reaches neither the
   desk nor this app's labels, which come from the table in `devices.py`.
+- **NOTHING HERE MAY HOLD THE DESK'S MAIN MULTITRACK INPUT OPEN.** RODE's ASIO driver opens the desk
+  below the Windows mixer, and its main input and output each allow one opener, so while any program
+  holds either, the driver fails to open and a DAW lists no inputs and no outputs. Chat, held either
+  way, does not get in its way. (Measured on a Pro II with driver 1.1.6, in post-fader multitrack:
+  20 in and 2 out free, 0 and 0 with Main Multitrack held.) So the clip warning, the one stream this
+  app keeps open, takes the main mix or nothing (`clip_warning._main_mix_stream`): Windows lists the
+  desk's inputs in no fixed order, and "the first one" is Main Multitrack on some PCs. In stereo mode
+  the warning holds Main Stereo and does block ASIO, which its description says. Pinned by
+  `test_clip_warning.py`.
 - **ASIO AND EXPANDED ARE MUTUALLY EXCLUSIVE** (RODE): the RODECaster ASIO driver is unavailable
   while Expanded is on, and reaching it needs the Virtual Devices driver set to Bypass AND USB 1
   Input back to Standard. That tray Bypass is also what hands back the conventional single
@@ -1176,7 +1185,16 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   names a physical input, and `live_channel` turns a shortcut made for Mic 3 into the pair carrying
   it. Asserted in `test_stereo_pairs.py`. A pair's first link copies the lower mic's input onto the
   pair (`channels.seed_pair_input`); without it, linking moves the gain to whatever the pair's node
-  held. The mix grid model has no pair rows, so auto gain and the level check refuse a pair.
+  held.
+- **A LINKED PAIR HAS A MIX ROW OF ITS OWN, AND ITS TWO MICS' ROWS REACH NOTHING** (measured,
+  RODECASTER_PROTOCOL 6.5). `MatrixSpec.pair_sources` holds those rows. Three lists, each for one
+  job: `shown_sources(expanded, vec)` is what a page lists, a linked pair in place of its mics;
+  `all_sources` is what the grid read and the write guard cover; `channel_sources` is every row but
+  the pairs'. Muting or isolating a source by the mics' rows alone lets the linked pair straight
+  through, which on Chat is somebody's microphone in a call. A mix preset names a pair only while it
+  is linked and is resolved against the live layout when applied (`routing_schemes._for_layout`),
+  which also mutes the row of a pair not linked yet, so linking it later cannot open it. The
+  built-ins never name a pair. Pinned by `test_schemes.py` and `test_specs.py`.
 - **A LEVELS ROW IS A STRIP, so its mute and solo are addressed BY FADER, not by channel name.**
   `action_set_fader_mute` / `action_set_fader_solo`. An empty fader and a stereo-linked pair both
   have no channel name to look up, and a pair is deliberately absent from the assignable channel

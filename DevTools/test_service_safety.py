@@ -34,7 +34,6 @@ import devices
 import faders
 import meters
 import mic_presets
-import output_mixes
 import pad_shortcuts
 import rcp_read
 import rcp_transfer
@@ -102,10 +101,6 @@ print("\nCHAT ISOLATION")
 writes = []
 
 
-class _Matrix:
-    all_sources = [{"index": 0}, {"index": 1}, {"index": 2}, {"index": 3}]
-
-
 def excluded(out, src, on):
     writes.append((src, on))
     if len(writes) == 3:
@@ -116,8 +111,7 @@ with patched(
         (chat_isolation.rcp_transfer,
          {"set_output_routing": lambda out, mode: writes.append(("mode", mode)),
           "set_cross_point_excluded": excluded}),
-        (chat_isolation.time, {"sleep": lambda s: None}),
-        (output_mixes, {"active_matrix": lambda: _Matrix()})):
+        (chat_isolation.time, {"sleep": lambda s: None})):
     iso = chat_isolation.ChatIsolation(0)
     before = {0: False, 1: False, 2: False, 3: False}
     iso._snapshot = lambda: (2, dict(before), {0: {"level": 1.0}})

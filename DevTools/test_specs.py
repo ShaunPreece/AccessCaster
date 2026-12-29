@@ -297,6 +297,11 @@ for dev, _table in ((devices.PRO2, devices.CHANNELS_PRO2), (devices.DUO, devices
         check_true(f"{_n}: the grid read covers every row offered (expanded={_exp})",
                set(s["index"] for s in dev.matrix.sources_for(_exp))
                <= set(dev.matrix.all_source_indices))
+    # A linked pair is heard through a row of its own, so every pair a fader can hold has one, under
+    # the same name and key as the Channels page gives it.
+    check(f"{_n}: every pair has a matrix row named as its channel",
+          [(s["index"], s["key"], s["label"], s["pair"]) for s in dev.matrix.pair_sources],
+          [(c["source_code"], c["name"], c["label"], c["pair"]) for c in dev.pair_channels])
     # A SCHEME'S SHAPE MUST NOT DEPEND ON THE MODE, so what is read and stored is the wide set in
     # both: a scheme saved in Standard with no Virtual A cell leaves that cell as it is when applied
     # in Expanded, and "Everything normal" cannot reset it.
