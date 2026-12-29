@@ -250,11 +250,11 @@ def save(safe: str, blob: bytes, chans: list, firmware, fader_count: int, pads=N
     cannot be recreated must not be lost to a name collision.
 
     `show` PAIRS THIS PROFILE WITH THE DESK'S OWN BACKUP taken in the same breath, as
-    {"snapshot": int, "uuid": str, "name": str}. It is what makes one Backups list possible: the
-    show is the fast exact restore, this file is the NAME and the fallback for when the drive has
-    been pulled, wiped or filled. `snapshot` is the handle because it is the only stable per-file
-    one (a uid renumbers on every export, a uuid names the show rather than the file). None when
-    there was no removable drive to export to, which is the whole of a Duo's case.
+    {"snapshot": int, "uuid": str, "name": str}. It is what makes one Backups list possible: a
+    restore reads this file, and the show stays on the drive as a complete copy (see SHOW_KEY).
+    `snapshot` is the handle because it is the only stable per-file one (a uid renumbers on every
+    export, a uuid names the show rather than the file). None when there was no removable drive to
+    export to, which is the whole of a Duo's case.
 
     `names` is the user's own channel names on this desk ({channel key: name}, see NAMES_KEY)."""
     existing = load(safe)
@@ -567,8 +567,9 @@ class _Restore:
 
 
 def apply(prof, *, fader_spec, progress=None, scope=SCOPE_EVERYTHING) -> dict:
-    """Apply a loaded profile to the device. Returns {applied, failed, errs}. Paces the writes and
-    keeps going past an individual failure, so one odd value cannot abort the whole restore.
+    """Apply a loaded profile to the device. Returns {applied, failed, errs, notes}: two counts,
+    the first failures in words, and sentences for the user that are not failures. Paces the writes
+    and keeps going past an individual failure, so one odd value cannot abort the whole restore.
 
     `fader_spec` is the connected desk's devices.FaderSpec: how many slots to write, and which
     sources a fader may take in each USB mode.
