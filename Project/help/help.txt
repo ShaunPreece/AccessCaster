@@ -253,10 +253,10 @@ Toggle: press to play, press again to stop. Hold: plays only while you hold the 
 Four points as a percentage of the sound: where it starts, where the fade in ends, where the fade out begins, and where it stops. They are percentages because the desk does not report how long a sound is. Put a fade point on the start or the stop for no fade at that end.
 
 * Mixer actions
-Censor beeps over everything. Trash Talk cuts your audio to callers while you still hear them. Fade In and Fade Out ramp the whole mix. Back Channel is off-air talkback with the people you choose. Ducking lowers every other channel, co-hosts' mics included, while the host's mic (Mic 1) has sound on it. Ducking depth, in the pad's settings, sets how far they drop. The desk brings them back up quickly in any gap between words; that timing is RODE's and has no setting. A latching pad stays on until you press it again; a momentary one only while you hold it.
+Censor beeps over everything. Trash Talk cuts your audio to callers while you still hear them. Fade In and Fade Out ramp the whole mix. Back Channel is off-air talkback with the people you choose. A mic in a linked pair cannot join it. Ducking lowers every other channel, co-hosts' mics included, while the host's mic (Mic 1) has sound on it. Ducking depth, in the pad's settings, sets how far they drop. The desk brings them back up quickly in any gap between words; that timing is RODE's and has no setting. A latching pad stays on until you press it again; a momentary one only while you hold it.
 
 * Voice effect pads
-A voice effect pad works on one mic, chosen in its settings. For the same effect on two mics, use a pad for each. A latching pad stays on until you press it again; a momentary one only while you hold it.
+A voice effect pad works on one mic, chosen in its settings. For the same effect on two mics, use a pad for each. It has no effect on a mic that is in a linked pair. Unlink the pair to use it, or for reverb or echo, switch them on in the pair's own page under Channels and Processing. A latching pad stays on until you press it again; a momentary one only while you hold it.
 
 * MIDI trigger pads
 Send a MIDI message to another app or controller. By default a pad sends a Control Change on its own number, counting from 0, on channel 1. Switch on the custom mapping to change it; switching it off puts the default back and forgets what you typed, as the desk itself does.
@@ -441,6 +441,8 @@ A channel is soloed. Announcements pause while a solo is on, and the desk gives 
 Now and then the desk refuses a restore without saying why, and from then on it refuses every restore, of any backup, until it is restarted. Switch the desk off and on again with a firm press of the red button on the back, then try again. It only happens when a backup is restored the desk's own way, which is the case for a backup made on the desk or in RODE's app.
 
 ## My voice effect pads do nothing
+
+If the pad's mic is in a linked pair, the desk plays no effect on it. Unlink the pair on Routing, Fader assignment, or choose another mic in the pad's settings.
 
 When the desk is reset by its own touchscreen, RODE's app or another tool, the six factory voice effect pads come back with the right names but no effects behind them: a press is accepted and the pad shows as on, but your voice is unchanged. The SMART pads page tells you when it finds them.
 

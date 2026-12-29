@@ -34,11 +34,36 @@ the change.
 """
 from __future__ import annotations
 
-__version__ = "3.5.1"
+__version__ = "3.6.0"
 
 # (version, [(heading, body), ...]). Each entry is a heading and one paragraph in the release
 # notes, in order.
 HISTORY = [
+    ("3.6.0", [
+        ("Linked pairs in the output mixes",
+         "A stereo-linked pair now has its own place in Output mixes, mix presets, the "
+         "level check and auto gain. Before, Output mixes listed its two mics, and muting "
+         'them there did nothing. If you applied "Chat = my mic only" with a pair linked, '
+         "apply it again so that it covers the pair. The desk can't use a linked pair for "
+         "voice effects or Back Channel, and the pad settings now say so. Thanks to Jose, "
+         "who reported it."),
+        ("RODE's ASIO driver works alongside AccessCaster",
+         '"Warn when the main mix clips" has been removed. It listened to the desk all the '
+         "time, which stopped RODE's ASIO driver from opening it. The level check still "
+         "tells you when a channel clips. Thanks to Jose, who reported it."),
+        ("Setup check",
+         "A new page in Device, in place of Current state. It lists settings that are "
+         "probably mistakes, such as a condenser mic with no phantom power, or a muted "
+         "channel that can still be heard. Each one says what to do, and Enter takes you "
+         "to the page that changes it. You can ignore any you meant to set. The desk's "
+         "current state is still there, below the list."),
+        ("Custom mixes keep their levels",
+         "A level check or auto gain no longer wipes levels you set by hand in a Custom "
+         "Chat mix. Mix presets and profiles no longer set the wrong level for a channel "
+         "that isn't on a fader."),
+        ("The status bar follows the pad bank",
+         "It now changes as soon as you switch banks on the desk."),
+    ]),
     ("3.5.1", [
         ("Your own mic presets hold the whole chain",
          "Save as preset now records every processing setting on the channel: the EQ frequencies "
