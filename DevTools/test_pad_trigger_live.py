@@ -24,7 +24,7 @@ import json
 import _bootstrap  # noqa: F401  - puts Project/ on sys.path
 import _testkit
 import soundpad
-from _testkit import check_true
+from _testkit import check, check_true
 
 CUSTOM = {"type": 1, "control": 60, "channel": 2, "on": 100, "off": 0}
 
@@ -47,14 +47,17 @@ def main():
     args = ap.parse_args()
     grid = args.pad
 
+    pad = mapping(grid)
     if args.clear:
+        if not pad or pad["type"] != soundpad.PAD_TYPE_TRIGGER:
+            print("pad %d is not a MIDI trigger, so it is not this test's to clear." % grid)
+            return 1
         print(json.dumps(soundpad.clear_grid_pad(grid), indent=1)[:400])
         print("  pool clean:", soundpad.pool_health()["clean"])
         return 0
 
-    pad = mapping(grid)
     if args.mode is not None:
-        if not pad or pad["type"] != 4:
+        if not pad or pad["type"] != soundpad.PAD_TYPE_TRIGGER:
             print("pad %d is not a MIDI trigger; run the full sequence first." % grid)
             return 1
         res = soundpad.set_pad_property(grid, "padTriggerMode", args.mode, kind="int")
@@ -66,10 +69,11 @@ def main():
         print("pad %d is not empty (%s). Pick an empty pad." % (grid, pad["type_label"]))
         return 1
 
+    pool_before = soundpad.pool_health()
     print("CREATE a MIDI trigger on pad %d" % grid)
-    res = soundpad.create_trigger(grid)
-    print("  " + res.get("message", ""))
     try:
+        res = soundpad.create_trigger(grid)
+        print("  " + res.get("message", ""))
         if not res.get("ok"):
             return 1
         exercise(grid)
@@ -78,10 +82,8 @@ def main():
         if (mapping(grid) or {}).get("present"):
             soundpad.clear_grid_pad(grid)
         pad = mapping(grid)
-        health = soundpad.pool_health()
         check_true("pad %d empty again" % grid, pad and not pad["present"])
-        print("  pool clean: %s  orphans: %s  duplicates: %s"
-              % (health["clean"], health["orphans"], health["duplicates"]))
+        check("the effect pool is unchanged", soundpad.pool_health(), pool_before)
     return _testkit.finish()
 
 

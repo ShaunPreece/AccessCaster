@@ -18,6 +18,9 @@ if (-not (Test-Path $out)) { New-Item -ItemType Directory -Path $out -Force | Ou
 $clip = Join-Path $out "_warm.mkv"
 $png  = Join-Path $out "$Name.png"
 
+# A photo already under this name would otherwise be reported as the new one when ffmpeg fails.
+if (Test-Path $png) { Remove-Item $png }
+
 # No -video_size or -framerate: the camera offers one mode (1920x1080 at 60 fps), and asking for any
 # other, or naming that one, fails with "Could not set video options".
 ffmpeg -hide_banner -loglevel error -y -f dshow -rtbufsize 200M -i "video=$Device" -t $Seconds $clip

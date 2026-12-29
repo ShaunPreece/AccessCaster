@@ -7,7 +7,9 @@ Python error - so it is worth reading the sentences once.
 
 EXCLUSIVE: stop the running service first (this opens the same USB device). The announcer and
 cough keys are each pressed twice, the second press made however the first part ends, so neither is
-left changed. The recording test leaves a throwaway take to delete from the Recording page.
+left changed, and the run fails when either did not come back. The recording test refuses while a take
+is running, always stops the one it starts, and leaves that throwaway take to delete from the
+Recording page.
 
 Run:  python DevTools/test_hotkey_actions_live.py [--record]
 """
@@ -16,10 +18,13 @@ import sys
 import time
 
 import _bootstrap  # noqa: F401  - puts Project/ on sys.path
+import _testkit
 import commands
 import desk_access
+import recorder
 import recording
 import speech
+from _testkit import check, check_true
 
 
 def main():
@@ -34,7 +39,7 @@ def main():
         print(repr(commands._toggle_announcer()))
     finally:
         print(repr(commands._toggle_announcer()))
-    print(f"announcer back where it started: {speech.enabled.is_set() == was}")
+    check("announcer back where it started", speech.enabled.is_set(), was)
 
     print("\n--- the cough key (twice: mute what is open, then open exactly those) ---")
     before = _mic_mutes()
@@ -48,19 +53,37 @@ def main():
             print(repr(commands._cough_key()))
     after = _mic_mutes()
     print("after press 2:", after)
-    print(f"round trip clean: {before == after}")
+    check("every mic's mute is back", after, before)
 
     if do_record:
         print("\n--- start and stop a recording ---")
         recording.watcher()
         time.sleep(2.0)                       # let the watcher hear the current state
-        print(repr(commands.run("rec.toggle")))
-        time.sleep(4.0)
-        print(repr(commands.run("rec.toggle")))
-        print("delete the take from the Recording page: it is a throwaway.")
+        # The key stops a take that is already running, so pressing it then would end the user's.
+        if check_true("no take is already running", not _taking()):
+            try:
+                print(repr(commands.run("rec.toggle")))
+                time.sleep(4.0)
+                check_true("the first press started a take", _taking())
+                print(repr(commands.run("rec.toggle")))
+                check_true("the second press stopped it", not _taking())
+            finally:
+                # Commanded rather than toggled, so it stops a take left running and starts none.
+                # The read brings the watcher up to date, which is what a stop is judged against.
+                recording.read()
+                print(repr(recording.action_record("stop")))
+            print("delete the take from the Recording page: it is a throwaway.")
     else:
         print("\n(recording not tested; pass --record to include it)")
-    return 0
+    return _testkit.finish()
+
+
+def _taking() -> bool:
+    """Whether the desk is recording or paused, from a fresh read."""
+    now = recording.read()
+    if not now.get("ok"):
+        raise RuntimeError(now.get("message") or "the recorder could not be read")
+    return now.get("state") in (recorder.RECORDING, recorder.PAUSED)
 
 
 def _mic_mutes() -> dict:

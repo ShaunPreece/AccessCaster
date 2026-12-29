@@ -19,6 +19,7 @@ import sys
 import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
 import _testkit
 import channels
+import desk_labels
 import device_page
 import mic_presets
 import settings_file
@@ -132,5 +133,11 @@ check("noting another channel rewrites the old key by name and keeps it",
 check("the pair answers for itself", mic_presets.preset_now("Mic3+Mic4", live())["name"],
       "Podcast Studio")
 check("and the mics inside it claim nothing of it", mic_presets.preset_now("Mic3", live()), None)
+
+print("\nWHAT A PRESET SWITCHES IS NAMED AS THE CHANNELS PAGE NAMES IT")
+check("every module flag has the page's name",
+      [p for p in channels.PROCESSING_MODULE_BOOLS if p not in desk_labels.MODULE_LABEL_BY_PROP], [])
+check("the Aphex switch is not called tone shaping, which is another group on that page",
+      mic_presets._module_names({"eqOn": True}, {"eqOn": True, "aphexOn": True}), ["aphex exciter"])
 
 sys.exit(_testkit.finish())

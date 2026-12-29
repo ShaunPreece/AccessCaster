@@ -4,8 +4,9 @@ It writes ONE mic's gain and asserts the OTHER mics did not move, which catches 
 attributes one mic's value to another. The offline half is DevTools/test_input_read.py; this one
 proves the addresses are right on real hardware, which no synthetic dump can.
 
-SAFE AND REVERSIBLE. Every mic's gain is read first, written, read back, and restored, and the
-final read is asserted to match the original. Nothing else is touched: no phantom power, no mic
+SAFE AND REVERSIBLE. Every mic's gain is read first; each but Mic 1's is written, read back and
+restored, and the final read is asserted to match the original. Mic 1 is never written by tests, so it
+is only watched for moving. Nothing else is touched: no phantom power, no mic
 type (which moves the gain), no processing.
 
 Run: python DevTools/test_input_read_live.py
@@ -37,6 +38,7 @@ print(f"device: {dev.name}, {len(mics)} mic input(s): {', '.join(m['label'] for 
 if "channel_read" not in dev.caps or not mics:
     sys.exit("this desk has no verified mic read map - nothing to test")
 
+written = [m for m in mics if m["name"] != "Mic1"]
 original = gains(dev, mics)
 print(f"baseline gains: {original}")
 if any(v is None for v in original.values()):
@@ -47,7 +49,7 @@ if any(v is None for v in original.values()):
 TEST = [33, 41, 27, 46]
 
 try:
-    for n, mic in enumerate(mics):
+    for n, mic in enumerate(written):
         want = TEST[n % len(TEST)]
         if want == original[mic["name"]]:
             want = want + 1
@@ -65,7 +67,7 @@ try:
         time.sleep(SETTLE_S)
 finally:
     # Restore unconditionally, even if an assertion above blew up.
-    for mic in mics:
+    for mic in written:
         c.set_mic_gain(mic["name"], original[mic["name"]])
     time.sleep(SETTLE_S)
 

@@ -10,6 +10,7 @@ import json
 
 import channels
 import desk_access
+import desk_labels
 import device_page
 import rcp_read
 import wording
@@ -190,14 +191,6 @@ def _strip_props(blob: bytes, channel: str) -> dict:
     return {p: v for p, v in found.items() if v is not None}
 
 
-# Plain names for the module flags, for the "switched on" sentence. Spelled as the Channels page
-# spells them so the two are not read aloud as if they were different controls.
-_MODULE_LABEL = {"hpfOn": "high-pass filter", "eqOn": "equaliser", "compressorOn": "compressor",
-                 "noiseGateOn": "noise gate", "deesserOn": "de-esser", "aphexOn": "tone shaping",
-                 "channelPanOn": "pan", "eqHighOn": "EQ high band", "eqMidOn": "EQ mid band",
-                 "eqLowOn": "EQ low band"}
-
-
 def _read_channel_modules(channel: str) -> dict:
     """The module on/off flags for one mic channel's STRIP, plus its master processing state.
 
@@ -210,8 +203,10 @@ def _read_channel_modules(channel: str) -> dict:
     return out
 
 
-def _label(channel: str) -> str:
-    return (channels.ui_channel(channel) or {}).get("label", channel)
+def _module_names(before: dict, after: dict) -> list:
+    """The modules on in `after` and not in `before`, as the Channels page names them."""
+    return [desk_labels.MODULE_LABEL_BY_PROP[p].lower() for p in channels.PROCESSING_MODULE_BOOLS
+            if after.get(p) and not before.get(p)]
 
 
 def action_apply_mic_preset(channel: str, name: str) -> dict:
@@ -233,11 +228,9 @@ def action_apply_mic_preset(channel: str, name: str) -> dict:
     # Remember it, so coming back to this channel can still say what it is on. The device marker
     # cannot do that job for a custom preset, or for a factory one once a slider moves (preset_now).
     _note_applied_preset(channel, name)
-    msg = f"{_label(channel)} set to the {name} preset."
-    turned_on = [_MODULE_LABEL.get(p, p) for p in channels.PROCESSING_MODULE_BOOLS
-                 if after.get(p) and not before.get(p)]
-    turned_off = [_MODULE_LABEL.get(p, p) for p in channels.PROCESSING_MODULE_BOOLS
-                  if before.get(p) and not after.get(p)]
+    msg = f"{channels.ui_label(channel)} set to the {name} preset."
+    turned_on = _module_names(before, after)
+    turned_off = _module_names(after, before)
     if turned_on:
         msg += f" Switched on: {wording.join_and(turned_on)}."
     if turned_off:
@@ -270,7 +263,7 @@ def action_save_mic_preset(channel: str, name: str) -> dict:
     # The channel now IS this preset by definition - it was saved from these very values - so the
     # strip adopts the new name straight away rather than still claiming whatever it was based on.
     _note_applied_preset(channel, name)
-    return {"ok": True, "message": f"Saved {_label(channel)}'s current settings as {name}.",
+    return {"ok": True, "message": f"Saved {channels.ui_label(channel)}'s current settings as {name}.",
             "presets": preset_list()}
 
 

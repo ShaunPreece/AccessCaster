@@ -17,9 +17,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
+import devices
 import midi_out
 import soundpad
-from _desk import push_handle, pushes
+from _desk import push_handle, pushes, service
 
 QUIET_S = 0.5      # no progress for this long = not playing
 
@@ -52,10 +53,12 @@ class Reader(threading.Thread):
 def main() -> int:
     pad_idx = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     gaps = [float(g) for g in sys.argv[2:]] or [0.3, 0.6, 1.0, 2.0]
+    service()
     pads = {pi: (pos, nm, pt) for pos, pi, pt, nm in soundpad.pad_positions()}
     pos, name, _pt = pads[pad_idx]
     modes = soundpad.pad_play_modes()
-    bank, slot = pad_idx // 8, pad_idx % 8 + 1
+    per_bank = devices.get_active_device().pad.pads_per_bank
+    bank, slot = pad_idx // per_bank, pad_idx % per_bank + 1
     print(f"{name}: padIdx {pad_idx}, position {pos}, bank {bank + 1} slot {slot}, "
           f"mode {soundpad.PLAY_MODE_LABEL.get(modes.get(pad_idx))}")
 

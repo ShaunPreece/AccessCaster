@@ -11,7 +11,8 @@ WIFISCANRESULT blocks. A desk joined to a network never fills either (PROJECT_GU
 it on an unjoined desk.
 
 SAFE: both fields are in NETWORK, selector 0x10, a confirmed selector. Neither changes a setting - a scan looks around and fills a list.
-Occurrence counts are diffed at the end so a stray would be caught rather than assumed away.
+Occurrence counts are diffed at the end, and a count that moved fails the run. A scan that changes no
+result slot does not: a quiet network looks the same.
 
     python DevTools/test_network_scan_live.py --wifi
     python DevTools/test_network_scan_live.py --bt
@@ -107,7 +108,7 @@ def main() -> int:
             print(f"    {p}: {ob.get(p, 0)} -> {oa.get(p, 0)}")
     else:
         print("  no occurrence count changed anywhere: no stray.")
-    return 0
+    return 1 if moved else 0
 
 
 if __name__ == "__main__":

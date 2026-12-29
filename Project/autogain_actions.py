@@ -75,10 +75,6 @@ def _set(**changes) -> None:
             _job.update(changes)
 
 
-def _label(name: str) -> str:
-    return (channels.ui_channel_map().get(name) or {}).get("label", name)
-
-
 def _run(name: str, seconds: float) -> None:
     """The whole job: prepare, listen in silence, decide, apply, restore, report."""
     restore_processing = False
@@ -238,7 +234,7 @@ def _words(name: str, before: int, after: int, result: dict, win: str, check=Non
     nothing is listening. By the time this runs the second take has happened, so it says what was
     actually heard. What was done to the Windows level (`win`) comes last: before the result, its
     "no change" reads as the result."""
-    label = _label(name)
+    label = channels.ui_label(name)
     was = f"You were peaking at {meters.dbfs(result['loud'])}."
     if after == before:
         head = f"{label} was already right, so the gain is still {before} dB. {was}"
@@ -312,4 +308,4 @@ def action_autogain_undo() -> dict:
     except Exception as exc:
         return {"ok": False, "message": f"Could not put the gain back: {exc}"}
     _set(gain_after=int(before))
-    return {"ok": True, "message": f"{_label(name)} gain put back to {before} dB."}
+    return {"ok": True, "message": f"{channels.ui_label(name)} gain put back to {before} dB."}

@@ -62,6 +62,9 @@ def main():
     grid = args.pad
 
     if args.clear:
+        if (read_pad(grid) or {}).get("type") != soundpad.PAD_TYPE_MIXER:
+            print("pad %d is not a mixer pad, so it is not this test's to clear." % grid)
+            return 1
         print(soundpad.clear_grid_pad(grid).get("message", ""))
         print("  pool clean:", soundpad.pool_health()["clean"])
         return 0

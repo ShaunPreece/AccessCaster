@@ -67,7 +67,8 @@ def main() -> int:
 
         print("\nPARTIAL")
         for idx in (SLOT, SLOT + 1):
-            sp.assign_fx_to_grid(idx + 1, "Megaphone")
+            made = sp.assign_fx_to_grid(idx + 1, "Megaphone")
+            check(f"an effect pad was made on padIdx {idx}", made["ok"], True)
         sp.clear_grid_pad(SLOT + 1)
         res = sp.clear_grid_pad(SLOT + 2)
         check("no partial object is left", res["health"]["partial"], [])

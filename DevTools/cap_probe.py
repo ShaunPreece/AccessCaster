@@ -103,16 +103,20 @@ def main() -> None:
         sys.exit(2)
     name, action = sys.argv[1], sys.argv[2:]
     print(f"status before: {status()}")
-    send(f"START {name}")
-    s = wait_for("CAPTURING", timeout=25)
-    print(f"capture: {s}")
-    if not s.startswith("CAPTURING"):
-        print("capture did not start; aborting so we do not drive blind")
-        sys.exit(1)
-    time.sleep(SETTLE_BEFORE)
-    drive(action)
-    time.sleep(SETTLE_AFTER)
-    send("STOP")
+    # STOP goes out however this ends, a START with no answer included: the server may still take
+    # that START, and the capture it begins runs until something stops it.
+    try:
+        send(f"START {name}")
+        s = wait_for("CAPTURING", timeout=25)
+        print(f"capture: {s}")
+        if not s.startswith("CAPTURING"):
+            print("capture did not start; aborting so we do not drive blind")
+            sys.exit(1)
+        time.sleep(SETTLE_BEFORE)
+        drive(action)
+        time.sleep(SETTLE_AFTER)
+    finally:
+        send("STOP")
     print(f"stopped: {wait_for('STOPPED', timeout=25)}")
     print("property writes seen:")
     decode(name)

@@ -7,6 +7,9 @@ cannot import from DevTools. This is the command line around it and nothing else
     python DevTools/play_pad.py --pad 1 --hold 3     # press, wait 3 s, release
     python DevTools/play_pad.py --pad 1 --bank 2     # select bank 2 first, and put the bank back
     python DevTools/play_pad.py --ports              # list MIDI outs
+
+Turning MIDI on and changing the bank write to the desk, so quit AccessCaster first. With MIDI already
+on, `--no-enable` alone sends only MIDI and runs beside it.
 """
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
+import _desk
 import midi_out
 
 
@@ -55,6 +59,8 @@ def main() -> int:
                 soundpad.select_bank(was)
                 print(f"bank restored to {was + 1}")
 
+    if args.bank is not None or not args.no_enable:
+        _desk.service()
     if args.no_enable:
         fire_in_bank()
     else:

@@ -37,7 +37,7 @@ import model_tree as mt
 import property_list
 import rcp_read
 import rcp_transfer
-from _desk import count_changes, stray_counts
+from _desk import count_changes, service, stray_counts
 
 SETTLE = 1.5
 
@@ -159,6 +159,7 @@ def main() -> int:
         print("--yes not given, so nothing was written.")
         return 1
 
+    service()
     print(f"Desk: {devices.get_active_device().name}\n")
     verdicts = {}
     for prop in sorted(dead):

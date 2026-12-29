@@ -16,7 +16,7 @@ import _bootstrap  # noqa: F401
 import model_tree
 import rcp_read
 import rcp_transfer
-from _desk import push_handle, pushes
+from _desk import push_handle, pushes, service
 
 WATCH = ("update", "appUpdateAvailable", "osUpdateAvailable", "systemFirmwareVersion")
 
@@ -31,6 +31,7 @@ def state(root):
 
 
 def main(seconds: float) -> int:
+    service()
     before = state(model_tree.parse(rcp_read.read_model_stable(fresh=True))[0])
     path = before["updateCheckRequested"][0]
     print("before:", {k: v for k, (_p, v) in sorted(before.items())})

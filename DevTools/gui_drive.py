@@ -23,6 +23,7 @@ Commands:
 
 Coords are WINDOW-RELATIVE (window maximized to 0,0). --crop is window-relative L,T,R,B.
 """
+import contextlib
 import ctypes
 import json
 import os
@@ -138,6 +139,17 @@ def cmd_shot(hwnd, out, crop=None, scale=1.0, refocus=True):
           + (f" crop={crop}" if crop else "") + (f" scale={scale}" if scale != 1 else ""))
 
 
+@contextlib.contextmanager
+def left_button():
+    """The left button held for the block, and released however the block ends: a button left down
+    turns every later mouse move into a drag, in every program."""
+    u32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    try:
+        yield
+    finally:
+        u32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+
+
 def cmd_click(hwnd, wx, wy, double=False, refocus=True):
     l, t, r, b = get_rect(hwnd)
     if refocus:
@@ -151,14 +163,12 @@ def cmd_click(hwnd, wx, wy, double=False, refocus=True):
         time.sleep(0.018)
     u32.SetCursorPos(sx, sy)
     time.sleep(0.25)
-    u32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-    time.sleep(0.06)
-    u32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+    with left_button():
+        time.sleep(0.06)
     if double:
         time.sleep(0.08)
-        u32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-        time.sleep(0.06)
-        u32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        with left_button():
+            time.sleep(0.06)
     print(f"CLICK win=({wx},{wy}) screen=({sx},{sy}){' double' if double else ''}")
 
 
@@ -173,13 +183,12 @@ def cmd_drag(hwnd, x1, y1, x2, y2, steps=24, refocus=True):
     sx1, sy1, sx2, sy2 = l + x1, t + y1, l + x2, t + y2
     u32.SetCursorPos(sx1, sy1)
     time.sleep(0.15)
-    u32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-    time.sleep(0.12)
-    for s in range(1, steps + 1):
-        u32.SetCursorPos(int(sx1 + (sx2 - sx1) * s / steps), int(sy1 + (sy2 - sy1) * s / steps))
-        time.sleep(0.018)
-    time.sleep(0.1)
-    u32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+    with left_button():
+        time.sleep(0.12)
+        for s in range(1, steps + 1):
+            u32.SetCursorPos(int(sx1 + (sx2 - sx1) * s / steps), int(sy1 + (sy2 - sy1) * s / steps))
+            time.sleep(0.018)
+        time.sleep(0.1)
     print(f"DRAG ({x1},{y1})->({x2},{y2}) steps={steps}")
 
 

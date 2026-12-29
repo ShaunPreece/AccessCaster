@@ -33,7 +33,7 @@ import _bootstrap  # noqa: F401
 import model_tree as mt
 import rcp_read
 import rcp_transfer
-from _desk import count_changes, stray_counts
+from _desk import count_changes, service, stray_counts
 
 SETTLE = 1.5
 
@@ -62,6 +62,8 @@ def main() -> int:
     ap.add_argument("--yes", action="store_true", help="required; a stray costs a factory reset")
     args = ap.parse_args()
 
+    if args.yes:
+        service()
     root, before = snapshot()
     nodes = mt.instances(root, args.block.upper())
     if args.instance >= len(nodes):
@@ -128,7 +130,7 @@ def main() -> int:
         print("\n  OTHER VALUES THAT MOVED (some are live meters/clocks):")
         for (path, p), x, y in others[:25]:
             print(f"    path {path} {p}: {x!r} -> {y!r}")
-    return 0
+    return 1 if moved else 0
 
 
 if __name__ == "__main__":

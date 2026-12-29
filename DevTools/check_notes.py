@@ -415,6 +415,29 @@ def check_keyed_reads() -> None:
                                f"(rcp_read.keyed_value, strip_values or rcp_transfer.write_at).")
 
 
+# ---------------------------------------------------------------------------
+# 10. A script that writes to the desk holds the app's lock
+# ---------------------------------------------------------------------------
+# Two processes writing at once interleave their transfers, so a script run beside the app can leave
+# either's write half done. `_bootstrap` takes the lock for a `*_live.py`; any other script calls
+# `_desk.service`. Only calls are looked at, so a name in a string or a comment does not count.
+DESK_WRITES = {"send_record", "send_records_paced", "write_at", "select_bank", "midi_enabled",
+               "transfer_session", "set_fader_level", "set_mic_gain", "set_unit_setting"}
+
+
+def check_desk_lock() -> None:
+    import ast
+    for p in sorted((REPO / "DevTools").glob("*.py")):
+        if p.name.startswith(("test_", "_")) or p.name.endswith("_live.py"):
+            continue
+        called = {getattr(n.func, "attr", getattr(n.func, "id", None))
+                  for n in ast.walk(ast.parse(read(p))) if isinstance(n, ast.Call)}
+        writes = sorted(called & DESK_WRITES)
+        if writes and "service" not in called:
+            fail(f"DevTools/{p.name}", f"calls {', '.join(writes)} without `_desk.service()`, so it "
+                                       f"can write to the desk while the app does.")
+
+
 # profile_coverage.py's drift guard: a property a profile saves with no restore verdict, or one the
 # app can write with no verdict on whether a profile carries it. Run here because nothing else runs it.
 def check_profile_coverage() -> None:
@@ -440,6 +463,7 @@ def main() -> int:
     check_private_citations()
     check_profile_coverage()
     check_keyed_reads()
+    check_desk_lock()
     for n in NOTES:
         print("  note: " + n)
     if not FAILS:

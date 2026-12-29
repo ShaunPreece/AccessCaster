@@ -73,7 +73,9 @@ before, counts_before, path = snapshot()
 ON_FADER = args.source in {v for v, _k in rcp_read.find_all(rcp_read.read_model_stable(fresh=True),
                                                             "channelInputSource")}
 print(f"  source {args.source} is {'on a fader' if ON_FADER else 'on no fader'}")
-check("the tree puts that MIX instance at the path the lookup writes to", path, [sel])
+if not check("the tree puts that MIX instance at the path the lookup writes to", path, [sel]):
+    # A write to an address that is not the cross-point can append a stray.
+    sys.exit(_testkit.finish())
 print(f"  baseline {before}")
 
 # The restore RE-LINKS, which throws away a manual level. A cell that starts out unlinked is

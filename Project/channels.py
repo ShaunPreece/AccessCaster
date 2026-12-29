@@ -725,6 +725,11 @@ def ui_channel(name: str) -> dict | None:
     return ui_channel_map().get(name)
 
 
+def ui_label(name: str) -> str:
+    """What the window calls channel `name`, or `name` itself when this desk has no such channel."""
+    return (ui_channel(name) or {}).get("label", name)
+
+
 def live_channel(name: str, vec=None) -> str:
     """The channel that carries `name`'s audio in the fader layout `vec` (the desk model's by
     default): the linked pair a mic is inside, or `name` itself. A shortcut or an automatic gain

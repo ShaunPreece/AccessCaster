@@ -22,6 +22,7 @@ import pan_link
 import rcp_read
 import wording
 from desk_labels import (
+    EFFECT_SPOKEN,
     MODULE_TOGGLE_LABEL,
     PROCESSING_CONTROLS,
     PROCESSING_MODULES,
@@ -37,10 +38,6 @@ def _not_a_mic(channel) -> dict | None:
     if channels.is_mic_channel(channel):
         return None
     return {"ok": False, "message": f"{channel} is not a mic channel on this desk."}
-
-
-def _label(channel: str) -> str:
-    return (channels.ui_channel(channel) or {}).get("label", channel)
 
 
 def action_set_channel_name(channel: str, name: str) -> dict:
@@ -88,7 +85,7 @@ def action_set_gain(channel: str, db: int) -> dict:
     with desk_access.hid_lock:
         channels.set_mic_gain(channel, db)
     announcer.mark_self_gain(channel)           # the desk echoes this; the UI already reports it
-    return {"ok": True, "message": f"{_label(channel)} gain set to {db} dB."}
+    return {"ok": True, "message": f"{channels.ui_label(channel)} gain set to {db} dB."}
 
 
 def action_set_phantom(channel: str, on: bool) -> dict:
@@ -98,7 +95,8 @@ def action_set_phantom(channel: str, on: bool) -> dict:
     with desk_access.hid_lock:
         channels.set_phantom(channel, on)
     return {"ok": True,
-            "message": f"{_label(channel)} 48V phantom power turned {'on' if on else 'off'}."}
+            "message": f"{channels.ui_label(channel)} 48V phantom power turned "
+                       f"{'on' if on else 'off'}."}
 
 
 def action_set_polarity(channel: str, on: bool) -> dict:
@@ -108,7 +106,7 @@ def action_set_polarity(channel: str, on: bool) -> dict:
     with desk_access.hid_lock:
         channels.set_polarity(channel, on)
     return {"ok": True,
-            "message": f"{_label(channel)} polarity {'inverted' if on else 'normal'}."}
+            "message": f"{channels.ui_label(channel)} polarity {'inverted' if on else 'normal'}."}
 
 
 def _mic_processing_snapshot(channel: str) -> dict:
@@ -161,7 +159,7 @@ def action_set_mic_type(channel: str, type_value: int) -> dict:
         gain, _proc = channels.mic_gain_and_processing(channel)
         proc_after = _mic_processing_snapshot(channel)
     name = channels.MIC_TYPE.get(type_value, f"type {type_value}")
-    msg = f"{_label(channel)} input type set to {name}."
+    msg = f"{channels.ui_label(channel)} input type set to {name}."
     if gain is not None and gain != was:
         msg += f" The desk moved the gain to {gain} dB for this microphone."
     moved = sorted(k for k, v in proc_after.items()
@@ -312,7 +310,8 @@ def action_set_channel_effect_param(name: str, param: str, value01: float) -> di
             channels.set_channel_effect_param(name, param, v)
     except (ValueError, TypeError) as exc:
         return {"ok": False, "message": str(exc)}
-    return {"ok": True, "message": f"{ch['label']} {param} set to {round(v * 100)} percent."}
+    return {"ok": True, "message": f"{ch['label']} {EFFECT_SPOKEN[param]} set to "
+                                  f"{wording.percent(v)} percent."}
 
 
 def action_set_channel_param(name: str, prop: str, value01: float) -> dict:

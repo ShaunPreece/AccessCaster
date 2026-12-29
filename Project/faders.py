@@ -979,6 +979,7 @@ def action_reset_faders() -> dict:
             for i, code in enumerate(spec.default_vector):
                 rcp_transfer.set_fader_source(i, code)
             new = read_fader_vector(spec=spec)
+            _drop_lost_links(old, new, spec)
             if chains_before is not None:
                 chain_note = follow_chains(old, new, chains_before)
             if levels_before is not None:

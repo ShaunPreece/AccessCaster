@@ -28,7 +28,7 @@ import _bootstrap  # noqa: F401
 import model_tree
 import rcp_read
 import rcp_transfer
-from _desk import push_handle, pushes
+from _desk import push_handle, pushes, service
 
 WATCH = ("update", "download", "appUpdateAvailable", "osUpdateAvailable", "systemFirmwareVersion")
 WIFI_OFF_LIMIT_S = 120   # how long the wifi stays off waiting for a download to stop
@@ -81,6 +81,7 @@ def wait_until_still(limit_s: float) -> bool:
 
 
 def main(cancel_at: int, max_s: float) -> int:
+    service()
     before = state()
     values = {k: v for k, (_p, v) in before.items()}
     print("before:", dict(sorted(values.items())), flush=True)

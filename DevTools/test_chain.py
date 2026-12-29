@@ -181,6 +181,18 @@ check("USB 1 landed on the strip that held the gated voicing", desk.vec.index(7)
 check("USB 1 is NOT gated: its own chain followed it", gate_on(desk, 7), False)
 check("and Mic 2's voicing followed Mic 2, gate still on", gate_on(desk, 1), True)
 
+print("\nRESET FADERS DROPS A LINK IT TAKES OFF THE FADERS")
+# The reset unlinks the pair without the unlink that would take its record, and a record left behind
+# would decide the mutes of a later unlink.
+paired = list(PRO2_DEFAULT)
+pair_code, lower, upper, _label = devices.PRO2_FADERS.stereo_pairs[0]
+paired[paired.index(lower)] = pair_code
+paired[paired.index(upper)] = -1
+taken = []
+with fake_desk(paired), patched((c, {"take_link": lambda _desk, code: taken.append(code)})):
+    faders.action_reset_faders()
+check("the pair's link record is taken", taken, [pair_code])
+
 print("\nRESET FADERS CARRIES THE LEVEL")
 # A channel landing on a virtual fader takes that strip's level, so one moved from a fader at 20
 # onto one at 100 would jump, and onto one at zero would go silent.

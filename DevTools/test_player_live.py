@@ -13,8 +13,8 @@ WHAT IT PLAYS. With no card or drive in the unit there are no recordings, so thi
 factory SMART pad WAVs on the unit's own internal storage instead. That is a fair test of the
 transport: same player, same file path field, a real file on a mounted volume.
 
-RESTORE. `playerState` goes back to 0 and the path back to what it was, in a `finally`, and the
-model length is compared so a stray would show.
+RESTORE. `playerState` goes back to 0 and the path back to what it was, in a `finally`. The run fails
+when either does not come back, a property's occurrence count moved, or nothing played.
 
     python DevTools/test_player_live.py --list
     python DevTools/test_player_live.py --play
@@ -25,9 +25,11 @@ import argparse
 import time
 
 import _bootstrap  # noqa: F401
+import _testkit
 import rcp_read
 import rcp_transfer as _t
-from _desk import push_handle, pushes
+from _desk import count_changes, push_handle, pushes, stray_counts
+from _testkit import check, check_true
 
 PLAYER = ("PLAYER", 0)
 FIELDS = ("playerState", "playerFilePath", "playerProgress", "playerCurrentPositionTime",
@@ -99,8 +101,9 @@ def main() -> int:
                     print(f"  +{at:5.1f}s {path} {name} = {value!r}", flush=True)
                     if name in live:
                         live[name].add(repr(value))
-        moved = any(len(values) > 1 for values in live.values())
-        print(f"\n  progress {'MOVED - the desk is playing' if moved else 'never moved'}")
+        print()
+        check_true("the progress moved, so the desk was playing",
+                   any(len(values) > 1 for values in live.values()))
     finally:
         print("\nrestoring...")
         _t.write_at(PLAYER, "playerState", "int", 0)
@@ -109,12 +112,11 @@ def main() -> int:
         time.sleep(1.0)
         after, blob2 = read()
         show("AFTER", after)
-        for k in FIELDS:
-            if after[k] != before[k]:
-                print(f"  *** {k} did not come back: {before[k]!r} -> {after[k]!r}")
-        print(f"  model length {len(blob0)} -> {len(blob2)}"
-              + ("  OK, no stray" if len(blob0) == len(blob2) else "  *** LENGTH CHANGED ***"))
-    return 0
+        check("the player is stopped", after["playerState"], 0)
+        check("the path is back", after["playerFilePath"] or "", before["playerFilePath"] or "")
+        check("no stray: no property's occurrence count moved",
+              count_changes(stray_counts(blob0), stray_counts(blob2)), ([], [], []))
+    return _testkit.finish()
 
 
 if __name__ == "__main__":

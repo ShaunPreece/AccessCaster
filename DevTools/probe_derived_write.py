@@ -36,6 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _bootstrap  # noqa: F401
+import _desk
 import rcp_read
 import rcp_transfer as _t
 import selector_map
@@ -221,6 +222,7 @@ def main() -> int:
 
     forced = None if args.value is None else parse_value(args.value)
 
+    _desk.service()
     results = [probe(p, forced if len(props) == 1 else None) for p in props]
     print()
     for r in results:
