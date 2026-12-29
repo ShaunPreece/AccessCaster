@@ -108,8 +108,15 @@ def action_set_cross_point(output_index: int, source_index: int, excluded: bool)
     except ValueError as exc:
         return {"ok": False, "message": str(exc)}
     src, out = _cross_point_names(output_index, source_index)
+    linked = "" if _off_faders(source_index) else ", linked to the main mix"
     return {"ok": True, "message": (f"{src} muted in {out}." if excluded
-                                    else f"{src} unmuted in {out}, linked to the main mix.")}
+                                    else f"{src} unmuted in {out}{linked}.")}
+
+
+def _off_faders(source_index: int) -> bool:
+    """Whether the source is on no fader, where the desk ignores a link or unlink request."""
+    vec = desk_model.strip_vector()
+    return vec is not None and source_index not in vec
 
 
 def _cross_point_names(output_index: int, source_index: int) -> tuple[str, str]:
@@ -124,6 +131,10 @@ def action_set_cross_point_link(output_index: int, source_index: int, linked: bo
     gate = write_gate()
     if gate is not None:
         return gate
+    if _off_faders(source_index):
+        src, _out = _cross_point_names(output_index, source_index)
+        return {"ok": False, "message": (f"{src} is not on a fader, and the desk can only link or "
+                                         "unlink a source that is on one.")}
     try:
         with desk_access.hid_lock:
             rcp_transfer.set_cross_point_linked(output_index, source_index, bool(linked))
@@ -213,6 +224,10 @@ def _apply_scheme(scheme: dict, label: str) -> dict:
     if res["skipped"]:
         msg += (f" Skipped {wording.count(len(res['skipped']), 'part')} this device does not have: "
                 f"{wording.join_and(res['skipped'])}.")
+    if res["unset"]:
+        msg += (f" {wording.join_and(res['unset'])} "
+                f"{wording.plural(len(res['unset']), 'is', 'are')} not on a fader, so the desk "
+                f"would not take the level this preset sets.")
     if res["failed"]:
         msg += (f" {wording.count(res['failed'], 'write')} failed, so check the mix before you go "
                 f"on air.")

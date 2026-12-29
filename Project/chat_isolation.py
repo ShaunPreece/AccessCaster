@@ -24,6 +24,8 @@ NOT_RESTORED = ("WARNING: the Chat mix could not be put back. It may still be ca
 # A cross-point quieter than this cannot be measured through: correcting for it would multiply the
 # noise floor up rather than the voice.
 MIN_CROSSPOINT = 0.05
+# The finest level a cross-point write carries, so a level put back may differ by this much.
+LEVEL_STEP = 0.01
 
 BUSY = ("Another measurement is already listening to one channel on the Chat mix. Wait for it to "
         "finish, or stop it first.")
@@ -80,7 +82,9 @@ class ChatIsolation:
         self.level = 1.0
         self.mode_before = None
         self.excluded_before = {}
+        self.levels_before = {}
         self.changed = False
+        self.moved = []             # the sources written to, in order
         self.restored = False
         # A restore that failed leaves the mix owned by this isolation, and the next one to enter
         # retries it before taking the mix.
@@ -111,10 +115,10 @@ class ChatIsolation:
             raise RuntimeError(rcp_read.matrix_shape_refusal(blob, "the Chat mix"))
         # Isolating one channel means every OTHER row that can carry sound out: a linked pair's own
         # row, and the Expanded four, which carry the computer's audio. Leaving those in measures
-        # the screen reader.
+        # the screen reader. A source on no fader carries none, and the desk will not relink one, so
+        # its row is left alone.
         vec = rcp_read.strip_values(blob, "channelInputSource")
-        got = {s["index"]: excl[m.row_stride * s["index"] + self.chat]
-               for s in m.shown_sources(True, vec)}
+        got = {s: excl[m.row_stride * s + self.chat] for s in m.all_source_indices if s in vec}
         lv = rcp_read.read_matrix_levels(blob)
         if not lv.get("ok"):
             raise RuntimeError(lv.get("reason") or "could not read the mix levels")
@@ -126,9 +130,14 @@ class ChatIsolation:
         # puts back what the earlier ones changed here, and says so if that fails too. A restore
         # with nothing changed only gives up the claim.
         try:
-            self.mode_before, self.excluded_before, levels = self._snapshot()
-            cell = levels.get(self.keep) or {}
-            self.level = float(cell.get("level") or 0.0)
+            self.mode_before, self.excluded_before, self.levels_before = self._snapshot()
+            cell = self.levels_before.get(self.keep) or {}
+            # Bringing an excluded source in links it, so it is heard at its fader's level.
+            heard = "anchor" if self.excluded_before.get(self.keep) else "level"
+            self.level = float(cell.get(heard) or 0.0)
+            if self.keep not in self.excluded_before:
+                raise RuntimeError("that channel is not on a fader, so it reaches no mix and "
+                                   "nothing could be measured through it")
             if self.level < MIN_CROSSPOINT:
                 raise RuntimeError("that channel is not reaching the Chat mix - its fader is down, "
                                    "or it is excluded there - so nothing could be measured "
@@ -141,6 +150,7 @@ class ChatIsolation:
                 want = (src != self.keep)
                 if was != want:
                     self.changed = True
+                    self.moved.append(src)
                     rcp_transfer.set_cross_point_excluded(self.chat, src, want)
                     time.sleep(0.05)
         except Exception as exc:
@@ -155,6 +165,31 @@ class ChatIsolation:
         self.restore()
         return False
 
+    def _put_back(self, src: int) -> None:
+        """One source's mute, link and level as they were. Including a source links it at its fader,
+        so an offset or a level of its own is written after that. The desk keeps a Custom mix while
+        the output is on another mode, so this is as true of one that is not heard now."""
+        excluded = self.excluded_before[src]
+        rcp_transfer.set_cross_point_excluded(self.chat, src, excluded)
+        cell = self.levels_before.get(src) or {}
+        if excluded:
+            return
+        if cell.get("linked") and cell.get("offset"):
+            rcp_transfer.set_cross_point_offset(self.chat, src, cell["offset"])
+        elif cell.get("linked") is False and cell.get("level") is not None:
+            rcp_transfer.set_cross_point_linked(self.chat, src, False)
+            rcp_transfer.set_cross_point_level(self.chat, src, cell["level"])
+
+    def _same_level(self, src: int, levels_now: dict) -> bool:
+        """Whether an included source has its link and its offset or own level back. A fader may
+        have moved meanwhile, so a linked source's level itself is not compared."""
+        if self.excluded_before[src]:
+            return True
+        was, now = self.levels_before.get(src) or {}, levels_now.get(src) or {}
+        field = "offset" if was.get("linked") else "level"
+        return (now.get("linked") == was.get("linked")
+                and abs((now.get(field) or 0.0) - (was.get(field) or 0.0)) <= LEVEL_STEP)
+
     def restore(self) -> bool:
         """Put the Chat mix back exactly, and CHECK that it went back.
 
@@ -166,15 +201,16 @@ class ChatIsolation:
             self._release()
             return True
         try:
-            for src, was in self.excluded_before.items():
-                rcp_transfer.set_cross_point_excluded(self.chat, src, was)
+            for src in self.moved:
+                self._put_back(src)
                 time.sleep(0.05)
             if self.mode_before != 2:
                 rcp_transfer.set_output_routing(self.chat, self.mode_before)
             time.sleep(0.6)
-            mode_now, excl_now, _levels = self._snapshot()
+            mode_now, excl_now, levels_now = self._snapshot()
             self.restored = (mode_now == self.mode_before
-                             and excl_now == self.excluded_before)
+                             and excl_now == self.excluded_before
+                             and all(self._same_level(src, levels_now) for src in self.moved))
         except Exception as exc:
             diagnostics.event("chat.restore_failed", str(exc))
         if self.restored:

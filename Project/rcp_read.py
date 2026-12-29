@@ -748,6 +748,9 @@ def decode_level_cell(cell, link=None) -> dict:
         anchor = float(b)
     except ValueError:
         anchor = None
+    if a == "-1" and b == "0":
+        # The placeholder of a source no fader has carried: no level yet, so its fader's.
+        level = 0.0
     same = a == b or (anchor is not None and abs(level - anchor) <= LINK_EPS)
     linked = link if isinstance(link, bool) else same
     offset = None
@@ -767,10 +770,10 @@ def read_matrix_levels(blob: bytes | None = None) -> dict:
     Returns {"ok", "reason", "levels": {output: {source: decode_level_cell's dict}},
              "modes": {output: 0|1|2}}. See _read_matrix for the guards.
 
-    THE LINK STATE IS mixLink FOR A SOURCE ON A FADER, and the level-vs-anchor inference for one on
-    no fader: an unlink clears mixLink only where a fader carries the source, so off a fader it
-    stays True whatever the link (PROJECT_GUIDE part 2). A block whose mixLink count is not the
-    grid's falls back to the inference everywhere.
+    THE LINK STATE IS mixLink, on a fader or off one: it is what decides whether a level written to
+    the cross-point is an offset or a level of its own. Off a fader the desk ignores a link or
+    unlink request, so mixLink stays as it was when the source left its fader (PROJECT_GUIDE part 2).
+    A block whose mixLink count is not the grid's falls back to the inference everywhere.
     """
     if blob is None:
         blob = read_model_stable()
@@ -781,10 +784,9 @@ def read_matrix_levels(blob: bytes | None = None) -> dict:
     links = block_values(blob, m.block, "mixLink")
     if len(links) != m.cell_count:
         links = None
-    on_fader = {code for code in strip_values(blob, "channelInputSource") if code is not None}
 
     def link(o, s):
-        return links[m.row_stride * s + o] if links and s in on_fader else None
+        return links[m.row_stride * s + o] if links else None
 
     out["levels"] = {o: {s: decode_level_cell(raw, link(o, s)) for s, raw in cells.items()}
                      for o, cells in out["levels"].items()}

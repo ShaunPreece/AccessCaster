@@ -122,8 +122,8 @@ with patched(
     except OSError as exc:
         raised = str(exc)
     check("the failed write is reported", raised, "the desk stopped answering")
-    check("and what had changed is put back",
-          writes[3:], [(0, False), (1, False), (2, False), (3, False)])
+    check("and what had changed is put back, and nothing else written",
+          writes[3:], [(1, False), (2, False), (3, False)])
     check("and the restore is confirmed", iso.restored, True)
 
 

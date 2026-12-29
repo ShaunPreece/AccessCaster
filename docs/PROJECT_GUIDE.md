@@ -1259,23 +1259,22 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   **The source COUNT in a scheme's spoken description is the one place the mode belongs**
   (`describe(scheme, expanded=...)`): the stored scheme always holds every row (14 on a Pro II),
   and saying "1 of 14" to somebody looking at 10 would name rows they cannot see.
-- **A mix scheme writes the output MODE FIRST, then its cross-points.** Leaving Custom mode discards
-  that output's cross-point set on the desk, so the other order throws away what it just wrote.
+- **THE DESK KEEPS A CUSTOM MIX WHILE THE OUTPUT IS ON MAIN MIX OR MIX MINUS**, mutes, links, offsets
+  and own levels alike, and plays it again on the way back to Custom (Chat on a Pro II, fw 1.7.7).
+  So a mix preset, a profile and the Chat isolation put every cross-point's level back whatever mode
+  the output is on; skipping one because it is not heard now loses it.
+- **UNMUTING A CROSS-POINT RELINKS IT, which clears its offset or own level.** Whatever mutes a source
+  for a while and brings it back must write that level again, and must compare levels as well as
+  mutes before calling the mix restored (`chat_isolation.ChatIsolation`, `test_level_check.py`).
 - **EXCLUDING a cross-point also UNLINKS it, and an unlink FREEZES the level at the fader's current
   position.** So an excluded cell always reads back "unlinked at some number", that number is inert,
   and it drifts as the faders move. `routing_schemes.capture` records nothing but `excluded` for
   such a cell; recording the level made a clean restore fail its own read-back.
-- **For a source off a fader, `linked` is inferred from level == anchor**, so it is unreliable for
-  the moment right after an unlink (the unlink makes them equal). Fine on a settled desk, wrong as
-  a post-write read-back.
-- **A CROSS-POINT WHOSE CHANNEL IS OFF-FADER CANNOT BE SEEN TO RELINK, AND THAT IS PERMANENT.** The
-  level is republished by the FADER, so with no fader carrying that channel the level and the
-  anchor stay wherever they were parted and the inference reads unlinked for good. Measured on the
-  Pro II: unlink Mic 3's Headphone 1 cell at 0.5, send `mixLinkRequest`, and it still reads
-  `'0.5|0'`. The link itself is fine - it is the only OBSERVABLE of it that is missing. So any
-  "everything is following its faders" assertion has to ask about on-fader sources only, which is
-  what `DevTools/test_schemes_live.py` does; Mic 2, Mic 3, Mic 4 and Bluetooth are routinely
-  off-fader on a desk in Expanded.
+- **THE DESK IGNORES A LINK OR UNLINK REQUEST FOR A SOURCE ON NO FADER**, so its cross-points keep the
+  link state they had when it left. Muting and levels still work there. Any "everything is following
+  its faders" assertion has to ask about on-fader sources only, which is what
+  `DevTools/test_schemes_live.py` does; Mic 2, Mic 3, Mic 4 and Bluetooth are routinely off-fader on
+  a desk in Expanded.
 - **A SOURCE CAN BE A CROSS-POINT OF ITS OWN OUTPUT, AND THE ROUTING PAGE MUST OFFER IT.** USB 1,
   USB 2, Chat and Bluetooth are on both lists, and the cell at `13*source + output` for a matching
   pair is an ordinary one: proven 16th September 2026 by excluding USB 2 from the USB 2 output
@@ -1412,23 +1411,20 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   pairing the desk's own UI cannot make.
 - **`inputInstrumentGain` IS a stored setting**, though: selecting Instrument sets it to 20 and
   switching away does not clear it.
-- **`mixLink` IS THE LINK STATE FOR A SOURCE ON A FADER, AND NOTHING FOR ONE OFF A FADER.** Off a
-  fader an unlink leaves `mixLink` True (Headphone 1 x Mic 3 unlinked at 0.5, Mic 3 on no fader,
-  `mixLink` True throughout). On a fader it follows the link: Game in USB 2, on a fader, read
-  `mixLink` False after an unlink and True after the relink, and a desk configured from RODE's app
-  held cells unlinked and included with `mixLink` False (Mic 1 in Bluetooth `'0.76|1'`, the SMART
-  pads in USB 1 `'0.700787|0.700787'`), a Pro II on fw 1.7.6, 10th December 2026.
-  `rcp_read.read_matrix_levels` therefore takes `mixLink` for a source on a fader and the
-  level-vs-anchor inference for one off a fader. **Level against anchor cannot decide on its own**:
+- **`mixLink` IS THE LINK STATE, ON A FADER AND OFF ONE, AND IT DECIDES WHAT A LEVEL WRITE MEANS.** With
+  it True the desk takes a level as an offset from the anchor, with it False as a level of the
+  cross-point's own (Mic 3 in Chat on a Pro II, fw 1.7.7: on no fader, 0.4 written with `mixLink`
+  True read back `'1.4|1'`, with it False `'0.4|1'`, and each stayed when the mic went back on its
+  fader). So never write a level without knowing `mixLink`: off a fader the unlink that should come
+  first is ignored, and the source comes back 40 percent above its fader.
+  `rcp_read.read_matrix_levels` takes it for every cross-point, and `routing_schemes.apply` leaves
+  the level alone where the state is not the one wanted. **Level against anchor cannot decide on its own**:
   a LINKED cross-point can sit at an OFFSET from its fader (RODE's "offset levels that are relative
   to the main mix fader"), level != anchor and still following it (Music in Headphone 2
   `'0.115718|0.11811'`, and after its fader moved `'0.225954|0.228346'`, the offset kept), and an
   unlinked one can sit exactly at its old fader position. Read as unlinked, an offset loses its
   link in any mix scheme captured from it.
-  **The counts argument that used to stand here was not evidence** - "True on 383 of 390 while the
-  inference says 114" looks damning until you look at the 221 the two disagree about, and every one
-  of them is `'-1|0'`: a placeholder cell for a source slot the desk does not fill. The grid is 30
-  source rows wide and a desk uses 13 of them.
+  **`'-1|0'` is a placeholder**, not an offset or a level: a source no fader has carried yet.
   **Compare level and anchor AS NUMBERS** (`rcp_read.LINK_EPS`), never as text. The desk formats
   the two halves separately: a linked fader at the bottom reads `'-3.00258e-06|0'` or
   `'9.87202e-08|0'` and one at its first step `'0.00787401|0.00787402'` (a second Pro II, fw

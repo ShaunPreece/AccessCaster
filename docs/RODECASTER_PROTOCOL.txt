@@ -746,8 +746,11 @@ SOURCE INDICES (channelInputSource source codes, NOT fader display order):
 
 TO EXCLUDE a source from an output:  mixUnlinkRequest(sel), then
                                      mixDisabled(sel) = 0x02.
-TO RESTORE:  mixLinkRequest(sel) + mixDisabled(sel) = 0x03, or set the output back
-             to Main Mix (which discards the whole custom matrix).
+TO RESTORE:  mixLinkRequest(sel) + mixDisabled(sel) = 0x03. The link request clears
+             an offset or a level of its own, so write that again after it.
+SETTING THE OUTPUT TO MAIN MIX OR MIX MINUS KEEPS THE CROSS-POINTS: every mute, link,
+offset and own level reads back unchanged there, and again back on Custom (Chat, Pro II,
+fw 1.7.7, 29th December 2026).
 
 5.3a WHAT ACTUALLY MOVES (measured on a Duo, 31st August 2026)
 ---------------------------------------------------------------
@@ -794,6 +797,10 @@ first one after a clear (Pro II, 27th December 2026).
 LEVEL: on an UNLINKED cross-point in a CUSTOM output, mixLevelWithAnchor is
 written as an absolute level. Writing 0.25 gives "0.25|<anchor>" and
 read_matrix_levels reports level 0.25, linked False.
+mixLink, NOT THE FADER, DECIDES WHICH. For a source on no fader the desk ignores link and
+unlink requests, so mixLink stays as it was and a level written there is an offset
+while it is True: 0.4 read back "1.4|1", and stayed so once the source was back on a
+fader (Mic 3 in Chat, Pro II, fw 1.7.7, 29th December 2026).
 OFFSET: on a LINKED cross-point the same write sets an offset from the fader and
 the cross-point stays linked. The desk takes the written level less the written
 anchor and adds it to the fader's position: on Game in USB 2, linked at

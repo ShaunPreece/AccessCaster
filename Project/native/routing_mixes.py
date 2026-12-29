@@ -44,7 +44,7 @@ class OutputMixesPage(scrolled.ScrolledPanel):
         self.mode_applied = AppliedChoice(self.mode)
         self.mode_acc = a11y.describe(self.mode)
         # Applied by the button, never by the list: arrowing a closed list fires a change per item,
-        # and leaving Custom discards that output's custom mix.
+        # and each would change what the output's listener hears.
         apply_mode = wx.Button(parent, label="Confirm mix type change")
         apply_mode.Bind(wx.EVT_BUTTON, self._on_apply_mode)
         sizer.Add(apply_mode, 0, wx.ALL, gap(6))

@@ -240,7 +240,8 @@ def set_output_routing(output_index: int, mode: int) -> int:
 #       01 07 08 01 01 02 01 01 02   (it is NOT the address - the node is).
 #   mixDisabled : compact bool 0x02 = excluded, 0x03 = included.
 #   mixLevelWithAnchor : ASCII '<level>|<anchor>', only effective on an UNLINKED cross-point.
-# Setting the output back to Main Mix (set_output_routing(o, 0)) discards the whole custom matrix.
+# The desk keeps an output's cross-points while it is on Main Mix or Mix Minus, unheard, and plays
+# them again when it goes back to Custom.
 # ----------------------------------------------------------------------------
 
 CROSS_POINT_OUTPUT_STRIDE = 1  # output is the fast axis

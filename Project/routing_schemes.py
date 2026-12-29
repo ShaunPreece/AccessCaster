@@ -308,16 +308,21 @@ def _for_layout(cells: dict, m, on_faders: set) -> dict:
 
 def apply(scheme: dict, device=None, pace: float = WRITE_PACE, on_source_write=None) -> dict:
     """Write a scheme to the desk. Returns
-    {ok, outputs: [label...], skipped: [key...], applied: int, failed: int}.
+    {ok, outputs: [label...], skipped: [key...], unset: [label...], applied: int, failed: int}.
 
     Only the outputs the scheme NAMES are touched, which is what lets a one-output scheme (the Chat
     presets) be safe to fire mid-show. An output or source key the connected desk does not expose is
     skipped and returned in `skipped`, never guessed at.
 
-    ORDER MATTERS. The mode goes first: leaving Custom mode discards that output's cross-point set
-    on the desk, so writing the sources first and the mode second would throw them away. Then each
-    source is included or excluded (which also relinks it), and only after that is a manual level
-    written, on the cross-points the scheme recorded as unlinked.
+    ORDER MATTERS. Each source is included or excluded first, which also relinks it, and only after
+    that is a manual level written, on the cross-points the scheme recorded as unlinked. That is
+    done whatever mode the output is on: the desk keeps a Custom mix while the output is on another
+    mode, so leaving the levels out would lose a mix the user goes back to.
+
+    A SOURCE ON NO FADER KEEPS THE LINK STATE IT HAS, because the desk ignores a link or unlink
+    request there. The level a linked cross-point is sent is an offset from its fader, so a level of
+    its own written to one lands that far above the fader instead (0.4 reads back as 1.4). Where
+    the scheme and the desk disagree the level is left alone and the source named in `unset`.
 
     `on_source_write(source_index)` is called just before each write that the desk echoes back on
     that source, so the caller can keep the announcer from speaking it. Called per write, not once
@@ -327,10 +332,11 @@ def apply(scheme: dict, device=None, pace: float = WRITE_PACE, on_source_write=N
     m = dev.matrix
     out_by_key = {o["key"]: o for o in m.outputs}
     src_by_key = {s["key"]: s for s in m.all_sources}
-    on_faders = set(rcp_read.strip_values(rcp_read.read_model_stable(fresh=True),
-                                          "channelInputSource"))
+    blob = rcp_read.read_model_stable(fresh=True)
+    on_faders = set(rcp_read.strip_values(blob, "channelInputSource"))
+    now = rcp_read.read_matrix_levels(blob)["levels"]
     applied = failed = 0
-    touched, skipped = [], []
+    touched, skipped, unset = [], [], []
 
     def attempt(fn) -> bool:
         nonlocal applied, failed
@@ -372,22 +378,32 @@ def apply(scheme: dict, device=None, pace: float = WRITE_PACE, on_source_write=N
                 on_source_write(si)
             attempt(lambda oi=oi, si=si, ex=excluded:
                     rcp_transfer.set_cross_point_excluded(oi, si, ex))
-            # An offset or a manual level only exists, and is only writable, on an included
-            # cross-point of a Custom output. Anywhere else the cross-point follows the fader by
-            # definition (and an EXCLUDED one reads back unlinked at a frozen number that is
-            # inert - see capture), so the scheme has nothing to say about its level. Including
-            # sends a link request, which clears any offset, so an offset is written after it.
-            if excluded or mode != CUSTOM:
+            # An EXCLUDED cross-point reads back unlinked at a frozen number that is inert (see
+            # capture), so the scheme has nothing to say about its level. Including sends a link
+            # request, which clears any offset, so an offset is written after it.
+            if excluded:
                 continue
-            offset = cell.get("offset")
-            if cell.get("linked") is True and offset:
+            offset, level, linked = cell.get("offset"), cell.get("level"), cell.get("linked")
+            if linked is False and (level or 0) < 0:
+                # A preset may hold the placeholder "-1|0" of a source no fader had carried as a
+                # level of its own. Written back it would silence the source.
+                linked = True
+            if si not in on_faders and linked is not None:
+                held = now.get(oi, {}).get(si, {})
+                if held.get("linked") is not linked:
+                    if mode == CUSTOM and src["label"] not in unset:
+                        unset.append(src["label"])
+                    continue
+                # The include's link request cleared nothing, so an offset the scheme does not
+                # have is cleared by writing 0.
+                offset = offset if offset is not None else 0.0 if held.get("offset") else None
+            if linked is True and offset is not None:
                 if on_source_write:
                     on_source_write(si)
                 attempt(lambda oi=oi, si=si, offset=float(offset):
                         rcp_transfer.set_cross_point_offset(oi, si, offset))
                 continue
-            level = cell.get("level")
-            if cell.get("linked") is not False or level is None:
+            if linked is not False or level is None:
                 continue
             if on_source_write:
                 on_source_write(si)
@@ -399,6 +415,7 @@ def apply(scheme: dict, device=None, pace: float = WRITE_PACE, on_source_write=N
         touched.append(out["label"])
 
     return {"ok": failed == 0 and bool(touched), "outputs": touched, "skipped": skipped,
+            "unset": unset,
             "applied": applied, "failed": failed}
 
 

@@ -49,12 +49,8 @@ def read_matrix():
 def on_faders(blob) -> set:
     """The source codes sitting on a fader right now.
 
-    A CROSS-POINT CANNOT BE OBSERVED AS LINKED UNLESS ITS CHANNEL IS ON A FADER, and that is the
-    desk rather than a fault here. `linked` is inferred from level == anchor, and the level is
-    republished by the FADER; relink a cross-point whose channel is off-fader and the two stay
-    apart for good, because nothing moves to republish it. On the Pro II, Mic 3's Headphone 1 cell
-    unlinked at 0.5 still reads '0.5|0' after mixLinkRequest. So the
-    link assertions below ask only about sources the desk can actually answer for.
+    The desk ignores a link or unlink request for a source on no fader, so the link assertions below
+    ask only about sources it can act on.
     """
     dev = devices.get_active_device()
     return set(rcp_read.strip_values(blob, "channelInputSource")[:dev.fader.count])

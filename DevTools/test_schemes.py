@@ -36,14 +36,15 @@ class capture_writes:
 
     `on_faders` is the layout the desk reads back, which apply asks for to learn what is linked."""
 
-    def __init__(self, on_faders=(0, 1, 2, 3)):
+    def __init__(self, on_faders=None, layout=None):
         self.log = []
-        self.on_faders = on_faders
+        self.layout = layout or fake_model.node("Rodecaster", (), [
+            fake_model.node("CHANNEL", {"channelInputSource": code})
+            for code in (PRO2_SOURCES if on_faders is None else on_faders)])
 
     def __enter__(self):
         log = self.log
-        layout = fake_model.node("Rodecaster", (), [
-            fake_model.node("CHANNEL", {"channelInputSource": code}) for code in self.on_faders])
+        layout = self.layout
         self._patch = patched((rcp_read, {"read_model_stable": lambda fresh=False: layout}),
                               (rcp_transfer, {
             "set_output_routing": lambda o, m: log.append(("mode", o, m)),
@@ -197,8 +198,11 @@ check("and one linked at its fader records no offset",
       hp1["Mic1"], {"excluded": False, "linked": True})
 with as_device(devices.PRO2):
     off_fader = rcp_read.read_matrix_levels(linked_blob)["levels"][HP1_OUT][3]
-check("a source on no fader is judged by its level, whatever mixLink says",
-      (off_fader["linked"], off_fader["offset"]), (True, 0.0))
+check("a source on no fader is judged by mixLink too",
+      (off_fader["linked"], round(off_fader["offset"], 3)), (True, 0.0))
+check("a placeholder is its fader's level, not an offset or a level of its own",
+      rcp_read.decode_level_cell("-1|0", True),
+      {"level": 0.0, "anchor": 0.0, "linked": True, "offset": 0.0})
 # RODE'S EXPANDED ROWS ARE IN THE SCHEME WHATEVER MODE THE DESK IS IN. The desk publishes their
 # cross-points either way, and a scheme whose shape followed the mode left a Virtual A cell behind
 # when one saved in Standard was applied in Expanded.
@@ -268,7 +272,7 @@ with as_device(devices.PRO2), capture_writes() as w:
     res = routing_schemes.apply({"outputs": {"Chat": scheme["outputs"]["Chat"]}}, pace=0)
 check_true("apply reports ok", res["ok"])
 check("only the output the scheme names is touched", res["outputs"], ["Chat output"])
-check("its mode is written FIRST (leaving Custom would discard the cross-points)",
+check("its mode is written first",
       w.log[0], ("mode", 8, 2))
 check("every source of the desk is set on that output, the pairs' rows included",
       len(w.xpts()), len(ALL_ROWS))
@@ -304,17 +308,18 @@ check("after the include, whose link request clears it",
 check("and the source stays linked: no unlink, no level", (w.levels(),
       [e for e in w.log if e[0] == "link"]), ([], []))
 
-print("\nAPPLY: a level is never written where it would not mean anything")
+print("\nAPPLY: a level goes back wherever the source is in, heard now or not")
 main_mix = {"outputs": {"Headphone2": {"mode": 0, "sources": {
     "USB1": {"excluded": False, "linked": False, "level": 0.4}}}}}
 with as_device(devices.PRO2), capture_writes() as w:
     routing_schemes.apply(main_mix, pace=0)
-check("an output on Main Mix takes no manual level (it follows the faders)", w.levels(), [])
+check("an output on Main Mix takes it too: the desk keeps the Custom mix for later", w.levels(),
+      [("level", 1, 7, 0.4)])
 excluded_level = {"outputs": {"Headphone2": {"mode": 2, "sources": {
     "USB1": {"excluded": True, "linked": False, "level": 0.4}}}}}
 with as_device(devices.PRO2), capture_writes() as w:
     routing_schemes.apply(excluded_level, pace=0)
-check("nor does a source that is excluded from the mix", w.levels(), [])
+check("a source that is excluded from the mix does not", w.levels(), [])
 
 
 # --- linked pairs: heard through a row of their own -------------------------------------------------
