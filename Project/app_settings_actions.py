@@ -15,7 +15,6 @@ import app_settings
 import autostart  # the HKCU Run entry, shared with installer.iss
 import callme
 import channel_names
-import clip_warning
 import desk_labels
 import diagnostics
 import folders
@@ -36,7 +35,6 @@ def read_announce() -> dict:
             "volume": speech.volume,
             "voice": speech.chosen_voice, "output": speech.chosen_output,
             "voices": lists["voices"], "outputs": lists["outputs"],
-            "clip_warning": clip_warning.clip_warning_on(),
             "value_speech": desk_labels.value_speech,
             "running": announcer.running()}
 

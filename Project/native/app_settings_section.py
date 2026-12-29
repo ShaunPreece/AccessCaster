@@ -6,7 +6,6 @@ reads every page when the service is up and on F5, and a page after any write wh
 carry what it changed.
 """
 import json
-import sys
 
 import wx
 import wx.lib.scrolledpanel as scrolled
@@ -15,7 +14,6 @@ import announcer
 import app_settings_actions
 import app_updates
 import channel_names
-import clip_warning
 import desk_labels
 import speech
 import speech_engine
@@ -76,12 +74,6 @@ class AnnouncementsPage(scrolled.ScrolledPanel):
          announcer.action_set_announce_mute_tones,
          "Falling notes mean muted, rising notes mean unmuted. Quicker than speech, but it does "
          "not say which channel."),
-        ("clip_warning", "Warn when the main mix clips", clip_warning.action_set_clip_warning,
-         "Says Main mix clipping when the desk's main mix reaches full scale. Like every "
-         "announcement, it is silent during a recording unless announcements stay on while "
-         "recording." + (" While it is on, a program using RODE's ASIO driver cannot open the desk "
-                         "unless the desk sends each channel separately, which pauses the warning."
-                         if sys.platform == "win32" else "")),
         ("custom_names_only", "Announce only my own names for channels",
          channel_names.action_set_only_custom,
          ("For a channel you have named on its Channel settings tab. Off, it is announced by your "

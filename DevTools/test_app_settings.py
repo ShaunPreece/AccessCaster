@@ -73,7 +73,11 @@ for key in a.EXCLUDED:
     check(f"{key} is excluded", key not in exported["settings"], True)
 check("the shortcuts DID travel", "hotkeys" in exported["settings"], True)
 check("and so did the ordinary preferences",
-      all(k in exported["settings"] for k in ("announcer_volume", "clip_warning")), True)
+      all(k in exported["settings"] for k in ("announcer_volume", "announcer_levels")), True)
+check("a setting for a feature that has gone does not", "clip_warning" in exported["settings"], False)
+changes, report = a.merge_import({"settings": {"clip_warning": True, "announcer_volume": 50}}, {})
+check("and one in an older file is dropped without being called unrecognised",
+      (changes, report["ignored"]), ({"announcer_volume": 50}, []))
 check("it is marked as ours", exported["marker"], a.MARKER)
 # A key absent from settings must be absent from the export, not exported as null: a null would
 # stamp over a real value on the machine it is imported onto.

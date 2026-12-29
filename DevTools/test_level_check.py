@@ -11,9 +11,6 @@ NO DEVICE NEEDED. What this pins is the reasoning, not the plumbing:
   * the check lives ONLY on the channel, with no stream-wide check left behind;
   * one Chat isolation at a time, so a level check and auto gain cannot overlap.
 
-and for the main mix clip warning (App settings, Announcements): it watches the main recording
-stream, never a playback one, says nothing but clipping, and its switch is saved and reported.
-
     python DevTools/test_level_check.py
 """
 from __future__ import annotations
@@ -25,13 +22,11 @@ import _bootstrap  # noqa: F401  (puts Project/ on sys.path)
 import _testkit
 import autogain
 import chat_isolation
-import clip_warning
 import desk_access
 import devices
 import level_check
 import meters
 import rcp_transfer
-import settings_file
 import speech
 from _testkit import check, check_in, check_not_in, patched
 
@@ -75,7 +70,6 @@ check("no scale and no label means no correction and no name",
 def one_poll(raw: float, scale: float) -> float:
     """What a Watcher with `scale` reports after one poll of a meter reading `raw`."""
     w = meters.Watcher("", lambda *_a: None, scale=scale, label="Mic 2")
-    w.clip_sound = False
 
     class OnePoll:
         name, wake_failed, ceiling, volume_db, muted = "stub", False, 1.0, 0.0, False
@@ -266,70 +260,15 @@ with patched((chat_isolation.ChatIsolation, {"_snapshot": fake_snapshot}),
           (again.restored, getattr(third, "keep", third)), (True, 2))
     third.restore()
 
-print("\nTHE MAIN MIX CLIP WARNING")
-streams = {"streams": [
-    {"id": "out", "name": "Speakers (RODECaster Pro II Main Stereo)", "flow": "playback",
-     "role": ""},
-    {"id": "chat", "name": "Microphone (RODECaster Pro II Chat)", "flow": "recording",
-     "role": "chat"},
-    {"id": "main", "name": "Microphone (RODECaster Pro II Main Stereo)", "flow": "recording",
-     "role": "main"}]}
-check("it watches the main recording stream, never what this computer plays to the desk",
-      clip_warning._main_mix_stream(streams)["id"], "main")
-with patched((meters, {"ROLES_FROM_HARDWARE": True})):
-    check("with no main stream where roles come from the hardware, nothing",
-          clip_warning._main_mix_stream({"streams": streams["streams"][:2]}), None)
-with patched((meters, {"ROLES_FROM_HARDWARE": False})):
-    check("nor where they come from names, with only Chat to take",
-          clip_warning._main_mix_stream({"streams": streams["streams"][:2]}), None)
-check("with no recording stream, nothing",
-      clip_warning._main_mix_stream({"streams": streams["streams"][:1]}), None)
-
 print("\nTHE ROLE WINDOWS AND MACOS GIVE BY NAME")
 for name, flow, want in (
-        ("Microphone (RODECaster Pro II Main Stereo)", meters.RECORDING, "main"),
+        ("Microphone (RODECaster Pro II Main Stereo)", meters.RECORDING, ""),
         ("Microphone (RODECaster Pro II Chat)", meters.RECORDING, "chat"),
         ("RODECaster Pro II Chat", meters.RECORDING, "chat"),
         ("Speakers (RODECaster Pro II Chat)", meters.PLAYBACK, ""),
         ("Speakers (RODECaster Pro II Main Stereo)", meters.PLAYBACK, ""),
-        ("Microphone (RODECaster Pro II Main Multitrack)", meters.RECORDING, "multitrack"),
-        ("Speakers (RODECaster Pro II Main Multitrack)", meters.PLAYBACK, ""),
+        ("Microphone (RODECaster Pro II Main Multitrack)", meters.RECORDING, ""),
         ("Headset Chat Microphone", meters.RECORDING, "")):
     check(f"{name}, {flow}: {want or 'none'}", meters.named_role(name, flow), want)
-made = {}
-
-
-class FakeClipWatcher:
-    def __init__(self, endpoint_id, say, **kw):
-        made.update(kw, endpoint=endpoint_id)
-        self.running = True
-
-    def start(self):
-        return True
-
-    def stop(self):
-        self.running = False
-
-
-with patched((meters, {"desk_streams": lambda: dict(streams, ok=True, reason=""),
-                              "Watcher": FakeClipWatcher})):
-    check("a start opens it", clip_warning._clip_start(), "")
-check("on the main stream", made["endpoint"], "main")
-check("saying nothing about silence or the level, and playing no sound of its own",
-      (made["warn_silence"], made.get("speak_every", 0.0), made["clip_sound"]),
-      (False, 0.0, False))
-check("and called the main mix out loud", made["label"], "Main mix")
-clip_warning._clip_stop()
-saved = {}
-with patched((settings_file, {"update": lambda **kw: saved.update(kw)}),
-             (meters, {"desk_streams": lambda: {"ok": False, "streams": [],
-                                                       "reason": "Remote Desktop."}})):
-    on = clip_warning.action_set_clip_warning(True)
-    off = clip_warning.action_set_clip_warning(False)
-check("the switch is saved", saved, {"clip_warning": False})
-check_in("on with no audio says when it will start", "once the desk's audio is available",
-         on["message"])
-check("off says so", off["message"], "Clipping will not be announced.")
-clip_warning._clip_wake.clear()
 print("")
 sys.exit(_testkit.finish())

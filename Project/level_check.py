@@ -24,7 +24,6 @@ import announcer
 import autogain
 import autogain_actions
 import chat_isolation
-import clip_warning
 import desk_access
 import diagnostics
 import meters
@@ -34,6 +33,10 @@ import speech
 # How often the level is spoken during a check. Fast enough to ride a fader by, slow enough that
 # the phrases do not run into each other.
 _SPEAK_S = 1.5
+# Where clipping is said, as a 0..1 peak: TRUE FULL SCALE. Do not lower it to catch more: the desk's
+# compressor and limiter park peaks just under full scale, so -1 dB is where normal processed speech
+# lives, and a warning there fires on every sentence.
+CLIP_AT = 1.0
 
 # How long a check runs: long enough to ride a fader by. Pressing the button again ends it.
 _CHECK_S = 30.0
@@ -200,7 +203,7 @@ def action_channel_level_check(name: str = "") -> dict:
     # so a refused check leaves Windows alone, and said in every reply after it.
     win = chat_isolation.endpoint_to_unity(endpoint["id"])
     w = meters.Watcher(endpoint["id"], speech.say,
-                       clip_at=clip_warning.CLIP_AT, clip_gap=4.0,
+                       clip_at=CLIP_AT, clip_gap=4.0,
                        warn_silence=False,        # a check is not a watch: no went-silent nagging
                        speak_every=_SPEAK_S,
                        scale=iso.level, label=src["label"])

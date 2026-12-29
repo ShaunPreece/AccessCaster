@@ -263,7 +263,7 @@ A Windows system-tray app (`Project/tray.py`) that runs the service (the feature
 brought up by `service.py`) and a native window (`native/`) in one process; the window calls the
 feature modules' functions directly, and nothing
 listens on the network. Everything that touches USB is behind one lock (`desk_access.hid_lock`),
-because HID is a single resource and the window, the announcer, the clip warning and the shortcut thread all want it.
+because HID is a single resource and the window, the announcer and the shortcut thread all want it.
 
 The layers, bottom up:
 
@@ -288,7 +288,7 @@ The layers, bottom up:
   `pan_link.py` (one Pan control for a stereo channel), `faders.py` (the fader layout, stereo
   links and the Levels page's writes), `usb_audio.py` (the USB mode and RODE's virtual devices,
   over `virtual_devices.py`), `master_outputs.py` (the auto-mutes, headphone types, master
-  Compellor and output delay), `clip_warning.py`, `autogain_actions.py` (auto gain's app side,
+  Compellor and output delay), `autogain_actions.py` (auto gain's app side,
   over `autogain.py`) and `level_check.py`, both listening through `chat_isolation.py`,
   `show_actions.py` (the desk's own shows, over `shows.py`), `profile_actions.py` (profiles, over
   `profiles.py`), `baseline.py` (the as-found backup), `backups.py` (the Backups page, over the
@@ -1006,15 +1006,13 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   pad names, storage volume names, `sipUnitName`, `systemName` and StreamerX preset names. So "Game"
   cannot be renamed on the desk, by us or by RODE's app, and a rename in Windows reaches neither the
   desk nor this app's labels, which come from the table in `devices.py`.
-- **NOTHING HERE MAY HOLD THE DESK'S MAIN MULTITRACK INPUT OPEN.** RODE's ASIO driver opens the desk
+- **NOTHING HERE MAY KEEP THE DESK'S MAIN INPUT OPEN IN THE BACKGROUND**, in stereo or multitrack. RODE's ASIO driver opens the desk
   below the Windows mixer, and its main input and output each allow one opener, so while any program
   holds either, the driver fails to open and a DAW lists no inputs and no outputs. Chat, held either
   way, does not get in its way. (Measured on a Pro II with driver 1.1.6, in post-fader multitrack:
-  20 in and 2 out free, 0 and 0 with Main Multitrack held.) So the clip warning, the one stream this
-  app keeps open, takes the main mix or nothing (`clip_warning._main_mix_stream`): Windows lists the
-  desk's inputs in no fixed order, and "the first one" is Main Multitrack on some PCs. In stereo mode
-  the warning holds Main Stereo and does block ASIO, which its description says. Pinned by
-  `test_clip_warning.py`.
+  20 in and 2 out free, 0 and 0 with Main Multitrack held; the same with Main Stereo in stereo
+  mode.) So there is no standing watch on the main mix, and the level check and auto gain listen on
+  Chat, only while they run.
 - **ASIO AND EXPANDED ARE MUTUALLY EXCLUSIVE** (RODE): the RODECaster ASIO driver is unavailable
   while Expanded is on, and reaching it needs the Virtual Devices driver set to Bypass AND USB 1
   Input back to Standard. That tray Bypass is also what hands back the conventional single
@@ -2357,11 +2355,8 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   (NVDA+End, JAWS Insert+Page Down) and not announced as it changes, so it cannot talk over the
   focus. It is read again `SUMMARY_AFTER_MS` after the last desk event in `SUMMARY_EVENTS`; add an
   event there if the summary gains a fact it carries.
-- **THE CLIP WARNING WATCHES A RECORDING ENDPOINT AND SPEAKS ONLY THROUGH `speech.say`**
-  (`clip_warning._main_mix_stream`, `_clip_start`). The desk's playback endpoint reads this computer's
-  own audio, so a watch on it hears the screen reader and its own words. `speech.say` follows the
-  announcer, and so does the clipping cue (`meters.Watcher._rasp_then_speak`), so the warning is
-  silent while a recording suspends it.
+- **A METER WATCHES A RECORDING ENDPOINT, NEVER THE DESK'S PLAYBACK ONE**, which reads this computer's
+  own audio, so a watch on it hears the screen reader and its own words.
 - **THE WINDOW FITS ITS DISPLAY, AND ITS STATUS BAR IS NOT ELLIPSIZED** (`MainFrame._fit_to_screen`,
   the `CreateStatusBar` style). NVDA+End finds a status bar at the window's bottom-left corner;
   with that corner off the screen it reads its own copy of the bottom line instead, which keeps the
@@ -2408,7 +2403,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
   it anywhere else and "announcements off" leaves all of that talking. The phrases announcing speech
   is BACK are safe because each sets the flag before it speaks, so no force path is needed. A
   suppressed phrase is still logged, marked: "it said nothing" and "it was never asked to" are
-  different faults. Hotkey replies and the clip warning are handed `speech.say` itself; a second
+  different faults. Hotkey replies and the level check are handed `speech.say` itself; a second
   "speak if announcing" wrapper would only skip that log line.
 - **A JOB THAT REWRITES THE DESK HOLDS THE ANNOUNCER'S DESK-CHANGE SPEECH** (`BackgroundJob`'s
   `rewrites_desk`: the profile restore, the show commands, the pad restore). The announcer drops
@@ -2573,12 +2568,10 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 
 ## Metering and Windows audio
 
-- **AN ENDPOINT'S ROLE IS "main", "chat" OR NOTHING, AND ON LINUX IT COMES FROM THE HARDWARE**
-  (`meters.list_endpoints`). Linux names the Chat return "RODECaster Pro II Microphone" and the
-  main mix "RODECaster Pro II Main" (the ALSA UCM profile), so a name rule finds neither; the role
-  is read from the ALSA device and the profile description. Where roles come from the hardware
-  (`meters.ROLES_FROM_HARDWARE`) nothing else is taken for the main mix; Windows and macOS keep the
-  clip warning's first-input fallback.
+- **AN ENDPOINT'S ROLE IS "chat" OR NOTHING, AND ON LINUX IT COMES FROM THE HARDWARE**
+  (`meters.list_endpoints`). Linux names the Chat return "RODECaster Pro II Microphone" (the ALSA UCM
+  profile), so a name rule does not find it; the role is read from the ALSA device and the profile
+  description.
 - **A LINUX METER NEVER FALLS BACK TO ANOTHER SOURCE.** WirePlumber connects a stream whose target
   has gone to the default source (a game controller's microphone, on the machine measured), so a
   reader asks `node.dont-fallback`, checks the connected device against its target and raises when
@@ -2629,8 +2622,7 @@ verbatim against the publishing tool's own copy. When to ask and who is told is 
 - **`win/meters.EndpointReader.peak` ASKS ITS ENDPOINT'S STATE EVERY `PRESENT_CHECK_S` AND RAISES ONCE IT IS
   GONE.** The endpoint meter does not raise when Windows removes the endpoint (a USB mode change
   re-enumerates the desk): it reads 0 for as long as it is gone. Without the check a `Watcher` sits
-  on the dead endpoint, and the clip warning's supervisor, which reopens only a watcher that has
-  ended, never reopens it (measured 5th November 2026).
+  on the dead endpoint and a level check reports silence (measured 5th November 2026).
 
 ## Shows, and what the touchscreen alone can do
 

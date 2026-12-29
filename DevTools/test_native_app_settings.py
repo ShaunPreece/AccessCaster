@@ -113,12 +113,12 @@ section = type("S", (), {"frame": frame})()
 announcements = app_settings_section.AnnouncementsPage(section)
 check("before a read a switch refuses", announcements._unread(),
       "The announcement settings have not been read yet.")
-announcements.show({"on": True, "levels": False, "mute_tones": False, "clip_warning": True,
+announcements.show({"on": True, "levels": False, "mute_tones": False,
                     "record_feedback": "tone", "custom_names_only": True, "remember": False,
                     "volume": 60, "voice": "Zira",
                     "output": "", "voices": ["David", "Zira"], "outputs": []})
 check("each switch shows its setting", [s.box.GetValue() for s in announcements.switches],
-      [True, False, False, True, True, False])
+      [True, False, False, True, False])
 check("recording's sound is a choice of three, showing the setting",
       (announcements.record_feedback.control.GetCount(),
        announcements.record_feedback.control.GetStringSelection()), (3, "Play a tone"))

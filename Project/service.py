@@ -16,7 +16,6 @@ import app_updates
 import autogain_actions
 import callme_actions
 import channels
-import clip_warning
 import desk_access
 import desk_live
 import desk_model
@@ -71,7 +70,7 @@ def start(announce=True, register_shortcuts=True, greeting=announcer.GREETING_ST
     """Bring up what runs whether or not the window is open. Returns once the desk has been read
     once, so the window's first pages show real state.
 
-      - announce:           turn the control announcer on at startup, and the clip warning with it.
+      - announce:           turn the control announcer on at startup.
       - greeting:           what the announcer says once the desk is open; empty for nothing.
       - register_shortcuts: register the global keyboard shortcuts. A DevTools run passes False:
                             a tooling run must never take keys away from the whole machine.
@@ -98,8 +97,6 @@ def start(announce=True, register_shortcuts=True, greeting=announcer.GREETING_ST
     if announce and announcer.starts_on():
         # App settings can still turn it off.
         announcer.action_set_announce(True, chosen=False, greeting=greeting)
-    if announce:
-        clip_warning.start_clip_warning()
     # SEED THE EXPANDED FLAG BEFORE ANYTHING ASKS FOR IT. It is a published cache, and unpublished
     # it answers False: the fader list then omits Game, Music, A and B and the write gate refuses
     # them, so on a desk that IS in Expanded the four cannot be assigned until something reads the
@@ -139,15 +136,14 @@ def stop(reason: str) -> None:
     """What the app lets go of on the way out. Safe to call more than once.
 
     A running auto gain or level check ends first and puts the desk back, since a quit when
-    Windows ends the session gives no warning, and the clip warning's meter closes with them. The
-    endpoint watcher and the global shortcuts go next. Then any Hold-mode pad a shortcut is holding, which would otherwise keep playing with
+    Windows ends the session gives no warning. The endpoint watcher and the global shortcuts go
+    next. Then any Hold-mode pad a shortcut is holding, which would otherwise keep playing with
     nothing left to release it, and any live preview still engaged on a mic. The speech output
     closes, since a device left open holds the process's exit up, and the desk listener closes its
     handle on its own thread."""
     diagnostics.event("app.stopping", reason)
     autogain_actions.cancel_and_wait()
     level_check.stop_check()
-    clip_warning.stop_clip_warning()
     usb_audio.stop_virtual_devices()
     shortcuts.stop()
     pad_shortcuts.release_held()

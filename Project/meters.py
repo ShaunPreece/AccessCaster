@@ -12,9 +12,9 @@ Limits:
 
 The platform supplies:
   - `list_endpoints()`: every audio endpoint the system knows about, as dicts of "id", "name",
-    "flow" (`PLAYBACK` or `RECORDING`), "state" (in words), "active" and "role": "main" for the
-    desk's main mix input, "chat" for its Chat return input, "multitrack" for its separate channels,
-    "" for anything else or for an input the platform cannot tell apart. Never raises.
+    "flow" (`PLAYBACK` or `RECORDING`), "state" (in words), "active" and "role": "chat" for the
+    desk's Chat return input, "" for anything else or for an input the platform cannot tell apart.
+    Never raises.
   - `remote_session()`: True when this session cannot reach the console's audio devices.
   - `EndpointReader(endpoint_id)`: one endpoint held open for polling, made, read and closed on ONE
     thread. `name`; `is_capture`; `wake_failed`, True when an input's level cannot be read because
@@ -38,11 +38,6 @@ import speech
 import write_guard
 from wording import OS_NAME
 
-# Whether `list_endpoints` takes an endpoint's role from the hardware. Where it takes it from the
-# name, a caller may still fall back to another endpoint as it always has; where it takes it from
-# the hardware, an endpoint without the role is never taken for it.
-ROLES_FROM_HARDWARE = False
-
 if sys.platform == "win32":
     from win.meters import (EndpointReader, list_endpoints, read_level, remote_session,
                             write_level, write_mute)
@@ -52,7 +47,6 @@ elif sys.platform == "darwin":
 elif sys.platform == "linux":
     from linux.meters import (EndpointReader, list_endpoints, read_level, remote_session,
                               write_level, write_mute)
-    ROLES_FROM_HARDWARE = True
 else:
     raise ImportError(f"No level meters for {sys.platform}: the Windows ones are win/meters.py")
 
@@ -69,16 +63,10 @@ def is_desk_endpoint(name: str) -> bool:
 
 
 def named_role(name: str, flow: str) -> str:
-    """An endpoint's "role" from the name Windows or macOS gives it: "main" for the desk's Main
-    Stereo input, "chat" for its Chat input, "multitrack" for the Main Multitrack input that takes
-    Main Stereo's place while the desk sends its channels separately, "" for anything else."""
+    """An endpoint's "role" from the name Windows or macOS gives it: "chat" for the desk's Chat
+    input, "" for anything else."""
     if flow != RECORDING or not is_desk_endpoint(name):
         return ""
-    low = name.lower()
-    if "main stereo" in low:
-        return "main"
-    if "main multitrack" in low:
-        return "multitrack"
     return "chat" if "Chat" in name else ""
 
 
@@ -381,7 +369,7 @@ class Watcher:
 
     def __init__(self, endpoint_id: str, say, *, clip_at=0.99, clip_gap=4.0,
                  warn_silence=True, silence_after=5.0, speak_every=0.0, poll=0.05,
-                 clip_sound=True, scale=1.0, label=""):
+                 scale=1.0, label=""):
         self.endpoint_id = endpoint_id
         self._say = say
         # scale and label serve the per-channel check (level_check.action_channel_level_check), which
@@ -391,7 +379,6 @@ class Watcher:
         # spoken in place of the system endpoint's.
         self.scale = max(0.05, float(scale or 1.0))
         self.label = str(label or "")
-        self.clip_sound = bool(clip_sound)
         self.clip_at = float(clip_at)
         self.clip_gap = float(clip_gap)
         self.warn_silence = bool(warn_silence)
@@ -478,13 +465,10 @@ class Watcher:
                 if v >= clip_level and (now - last_clip) >= self.clip_gap:
                     last_clip = now
                     words = f"{self.name} clipping"
-                    if self.clip_sound:
-                        # The rasp first, since it arrives whole; the words then say which stream.
-                        # On a thread, so the meter loop never waits for the cue.
-                        threading.Thread(target=self._rasp_then_speak, args=(words,),
-                                         daemon=True).start()
-                    else:
-                        self._speak(words)
+                    # The rasp first, since it arrives whole; the words then say which stream. On a
+                    # thread, so the meter loop never waits for the cue.
+                    threading.Thread(target=self._rasp_then_speak, args=(words,),
+                                     daemon=True).start()
 
                 if v > SILENCE:
                     if was_silent and self.warn_silence:

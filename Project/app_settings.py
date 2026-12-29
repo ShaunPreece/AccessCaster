@@ -39,7 +39,6 @@ PORTABLE = (
     # Filed under each desk's serial, so carried to another computer they rename only the same desk.
     "channel_names",
     "record_mute_announcer",
-    "clip_warning",
     "value_speech",
     "callme_contacts",
     "callme_auto_extend",
@@ -58,6 +57,10 @@ MACHINE_SPECIFIC = (
     "announcer_voice",
     "announcer_output",
 )
+
+# WHAT AN OLDER FILE MAY CARRY FOR A FEATURE THIS VERSION DOES NOT HAVE. Dropped without a word:
+# reporting an entry of our own as not recognised would read as a damaged file.
+RETIRED = ("clip_warning",)
 
 # WHAT NEVER TRAVELS, and why. Each of these would do real harm in an exported file.
 EXCLUDED = {
@@ -101,7 +104,7 @@ def build_export(settings: dict) -> dict:
         "settings": values,
         # Named so a human reading the file can tell what it is and what it deliberately omits.
         "note": ("AccessCaster's own settings: keyboard shortcuts, announcement preferences, "
-                 "the clip warning and CallMe contacts. It does NOT contain any desk settings "
+                 "and CallMe contacts. It does NOT contain any desk settings "
                  "(those are profiles)."),
     }
 
@@ -194,6 +197,8 @@ def merge_import(payload: dict, current: dict, available: dict | None = None) ->
     changes, applied, unmatched, ignored = {}, [], [], []
 
     for key, value in incoming.items():
+        if key in RETIRED:
+            continue
         if key in EXCLUDED:
             # Cannot happen from our own export; can happen from a hand-edited file.
             ignored.append(key)
