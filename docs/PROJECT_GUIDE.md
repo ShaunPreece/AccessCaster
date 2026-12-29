@@ -1731,7 +1731,7 @@ trap. Reasoning that only matters at one call site lives in a comment there inst
   A read for a reply follows the same rule through `desk_access.desk_now` (the mute's reach check, the
   encoder hold, the status bar's re-build after a push): a fresh dump per mute made a three-mic
   cough key take 1.5 s, and the status bar's dump after each change held up the next press.
-  Current state still reads the desk when opened: a card's free space is never pushed.
+  Setup check still reads the desk when opened: a card's free space is never pushed.
   Other software moving faders is seen only at the next read: an accepted limit, which the help
   covers. A new route that moves a fader source without a push must call `distrust()`.
 - **RODE'S APP OPENING IS SPOKEN, AND NOTHING ELSE.** No dialog: a write is already safe (the

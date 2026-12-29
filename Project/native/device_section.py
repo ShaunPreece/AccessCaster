@@ -1,12 +1,12 @@
-"""Device: the unit itself. The state it is in, its hardware, its own settings, and its wireless
+"""Device: the unit itself. What may be set up wrong and the state it is in, its hardware, its own settings, and its wireless
 connections.
 
 Nothing here is in the desk state. Each page reads its own part of the unit (`read`): every page
 after the desk state's first read and after a job that rewrites the desk, the page shown on F5, and
 Hardware, Unit settings and Wireless connections once the desk has pushed a change to what they
-show (`FollowDesk`). The reads at start share one dump through the model cache. The overview also
+show (`FollowDesk`). The reads at start share one dump through the model cache. Setup check also
 gives the window's status bar its summary, built again from the desk model shortly after the desk
-state changes, and read from the desk whenever Current state is opened.
+state changes, and read from the desk whenever the page is opened.
 """
 import wx
 import wx.lib.scrolledpanel as scrolled
@@ -16,12 +16,14 @@ import device_page
 import firmware
 import network
 import recorder
+import setup_check
 from native import a11y
 from native.calls import call
 from native.controls import Choice, Slider, Switch, record_field
 from native.dialogs import JobDialog, confirm, follow_job, report
 from native.firmware_dialog import FirmwareDialog
-from native.pages import FollowDesk, Page, Reader, add_button, group, page_body, read_only, set_text
+from native.pages import (AFTER_FOCUS_MS, FollowDesk, Page, Reader, add_button, group, labelled,
+                          dip, gap, page_body, read_only, select, set_items, set_text)
 from native.wifi_dialogs import JoinDialog, NetworksDialog
 
 TITLE = "Device"
@@ -34,6 +36,7 @@ UNIT_SETTINGS_OFF = ("Changing the desk's settings is not enabled on this device
                      "still read what it has.")
 NOT_REPORTED = (" The desk did not report this setting, so the control shows a default rather "
                 "than its real value.")
+GO = "Go to the setting"
 WIFI_OFF = "WiFi is off. Turn it on to join a network."
 # Desk state events that can change the status bar's summary, and how long after the last of a
 # burst it is read again.
@@ -59,8 +62,8 @@ def _how_to_update(old):
 
 
 def _untested_firmware(old):
-    """`desk_firmware.untested` in words, with where its update comes from, shared by Current
-    state and the status bar."""
+    """`desk_firmware.untested` in words, with where its update comes from, shared by the
+    desk state and the status bar."""
     return (f"The desk's firmware is {old['version']} and this app is tested on {old['tested']} "
             f"and later, so some settings may not read or take until it is updated. "
             f"{_how_to_update(old)}")
@@ -104,9 +107,8 @@ def _labels(items):
 
 
 def overview_lines(d):
-    """The Current state report from `device_page.overview`: by exception, so a short report
-    means all is well. Fader levels are the exception to the exception, since a level has no
-    normal value to infer from silence."""
+    """The desk state on Setup check, from `device_page.overview_of`: the facts, by exception
+    where one has a normal value. What to do about any of them is the problem list's."""
     if not d.get("ok"):
         return [d.get("message") or "Could not read the desk."]
     lines = [f"{d.get('device_name') or 'The desk'} connected."]
@@ -116,19 +118,18 @@ def overview_lines(d):
     # A latched pad first: a voice effect makes no noise of its own, so the only symptom is
     # sounding wrong.
     for pad in d.get("pads_engaged") or []:
-        lines.append(f"Pad {pad['grid']}, {pad['name']}, {pad['state']}. Press that pad on the "
-                     "desk to switch it off, or clear it from the Pads page.")
+        lines.append(f"Pad {pad['grid']}, {pad['name']}, {pad['state']}.")
     if d.get("recording"):
-        lines.append("A recording is PAUSED. The Recording section carries on or stops it."
-                     if d["recording"].get("state") == recorder.PAUSED else
-                     "The desk is RECORDING. The Recording section pauses or stops it.")
+        lines.append("A recording is paused." if d["recording"].get("state") == recorder.PAUSED
+                     else "The desk is recording.")
     for volume in d.get("storage_low") or []:
         lines.append(f"{volume['label']} is nearly full: {volume['free_pct']} percent left, "
                      f"about {volume['free_mb']} MB.")
     muted, soloed = d.get("muted") or [], d.get("soloed") or []
     lines.append(f"Muted: {_labels(muted)}." if muted else "Nothing is muted.")
-    lines.append(f"Soloed: {_labels(soloed)}. While anything is soloed, your headphones hear only "
-                 "the soloed channels." if soloed else "Nothing is soloed.")
+    lines.append(f"Soloed: {_labels(soloed)}." if soloed else "Nothing is soloed.")
+    if d.get("effects"):
+        lines.append(f"Effects: {', '.join(d['effects'])}.")
     faders = d.get("faders") or []
     if not d.get("levels_ok"):
         lines.append(d.get("levels_reason") or "The fader levels could not be read.")
@@ -142,7 +143,8 @@ def overview_lines(d):
                                        else f"{f['percent']} percent")
         lines.append("Fader levels: " + ", ".join(level(f) for f in faders) + ".")
     if d.get("monitor_percent") is not None:
-        lines.append(f"Monitor speaker level: {d['monitor_percent']} percent.")
+        lines.append(f"Monitor speaker level: {d['monitor_percent']} percent"
+                     + (", muted." if d.get("monitor_muted") else "."))
     if d.get("network"):
         lines.append(network_line(d["network"]))
     routing = d.get("routing") or {}
@@ -161,7 +163,7 @@ def overview_lines(d):
 
 def desk_summary(d):
     """The overview reduced to what is WRONG, for the status bar. The reference facts (every fader
-    level, the monitor level) stay on Current state. Empty when the unit could not be read."""
+    level, the monitor level) stay on Setup check. Empty when the unit could not be read."""
     if not d or not d.get("ok"):
         return ""
     alerts = [f"Pad {p['grid']}, {p['name']}, {p['state']}"
@@ -210,6 +212,15 @@ def desk_summary(d):
     if d.get("bank") is not None:
         parts.append(f"SMART pad bank {d['bank']}.")
     return " ".join(parts)
+
+
+def problem_count(problems, hidden=0):
+    """How many problems are listed; `hidden` is how many more the desk has that are ignored."""
+    if not problems and hidden:
+        return f"Nothing else to check. {hidden} ignored."
+    if not problems:
+        return "No setup problems found."
+    return "1 thing to check." if len(problems) == 1 else f"{len(problems)} things to check."
 
 
 def firmware_line(version, update, untested=None):
@@ -324,18 +335,18 @@ class DeviceSection:
     def __init__(self, frame):
         self.frame = frame
         self._started = False
-        self.state = StatePage(self)
+        self.check = CheckPage(self)
         self.hardware = HardwarePage(self)
         self.unit = UnitPage(self)
         self.network = NetworkPage(self)
-        self.views = [self.state, self.hardware, self.unit, self.network]
-        self.pages = [Page("state", "Current state", self.state),
+        self.views = [self.check, self.hardware, self.unit, self.network]
+        self.pages = [Page("check", "Setup check", self.check),
                       Page("hardware", "Hardware", self.hardware),
                       Page("unit", "Desk settings", self.unit),
                       Page("network", "Wireless connections", self.network)]
         self._summary_timer = None
         frame.desk.subscribe(self._desk_event)
-        for view, names in ((self.state, device_page.SUMMARY_PROPS),
+        for view, names in ((self.check, device_page.SUMMARY_PROPS | setup_check.PROPS),
                             (self.hardware, device_page.HARDWARE_PROPS),
                             (self.unit, device_page.UNIT_SETTING_PROPS),
                             (self.network, network.PROPS)):
@@ -354,8 +365,8 @@ class DeviceSection:
                 self._summary_timer.Start(SUMMARY_AFTER_MS)
 
     def _summary_due(self):
-        if self.state:          # False once the window is gone
-            self.state.read(full=False)
+        if self.check:          # False once the window is gone
+            self.check.read(full=False)
 
     def read(self):
         for view in self.views:
@@ -389,36 +400,143 @@ class _Reader(Reader):
             self.section.frame.say(said)
 
 
-class StatePage(_Reader, wx.Panel):
-    """The overview: what is muted, soloed and engaged, the levels, the network and the routing,
-    by exception."""
+NO_PROBLEMS = "No setup problems found in the settings AccessCaster can check."
+NOTHING_WRONG = "Nothing to do."
+
+
+class CheckPage(_Reader, wx.Panel):
+    """What may be set up wrong (`setup_check`), one problem to a list item, with what to do about
+    the one chosen; then the desk's state. The list ends with whatever could not be checked, so a
+    short list is never taken for a full one."""
 
     def __init__(self, section):
         super().__init__(section.frame.host)
         self.Hide()
         self._init_reader()
         self.section = section
+        self.frame = section.frame
+        self.reply = None            # the last `setup_check.run`
+        self.rows = []               # the problems as listed
+        self.hidden = 0              # the count of ignored problems, which `rows` leaves out
         sizer, parent = page_body(self)
-        self.report = read_only(parent, sizer, "Now", height=300, scroll=True)
+        self.list = labelled(parent, sizer, "Things to check", lambda p: wx.ListBox(
+            p, choices=[UNREAD], size=dip(p, 460, 140), style=wx.LB_SINGLE | wx.LB_HSCROLL))
+        self.list.Bind(wx.EVT_LISTBOX, lambda _e: self._show_fix())
+        self.list.Bind(wx.EVT_LISTBOX_DCLICK, self._on_go)
+        # On the list itself, so Enter is the list's before the page sees it.
+        self.list.Bind(wx.EVT_CHAR_HOOK, self._on_list_key)
+        self.fix = read_only(parent, sizer, "What to do", height=60)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        self.go = add_button(parent, row, GO, self._on_go)
+        self.ignore = add_button(parent, row, "Ignore this", self._on_ignore,
+                                 "Leaves it out of the list on this desk.")
+        # Shown only while something is ignored, and named after how many.
+        self.back = add_button(parent, row, "Bring back ignored", self._on_back)
+        self.back.Hide()
+        sizer.Add(row, 0, wx.ALL, gap(6))
+        self.report = read_only(parent, sizer, "Desk state", height=220, scroll=True)
         self.report.SetValue(UNREAD)
         self.Bind(wx.EVT_SHOW, self._on_show)
 
     def _on_show(self, event):
-        # Opened, it reads the desk: a card's free space is the one fact here no push updates.
+        # Opened, it reads the desk: a card's free space is the one fact here no push updates, and
+        # this computer's settings push nothing.
         event.Skip()
         if event.IsShown():
             self.read()
 
     def fetch(self, full):
-        """`full` reads the desk; a re-build after a push uses the desk model (`fresh=False`)."""
-        return device_page.overview(fresh=full)
+        """`full` reads the desk and this computer; a re-build after a push uses the desk model
+        (`fresh=False`) and keeps what this computer last said."""
+        return setup_check.run(fresh=full, computer=None if full else (self.reply or {}).get("computer"))
 
     def shown(self, reply):
-        set_text(self.report, "\n".join(overview_lines(reply)))
-        summary = (desk_summary(reply) if reply.get("ok")
-                   else reply.get("message") or "Could not read the desk.")
-        self.section.frame.set_status(summary)
-        return summary
+        # A failed call is one refusal reply, with no overview in it.
+        overview = reply.get("overview") or reply
+        self.reply = reply
+        set_text(self.report, "\n".join(overview_lines(overview)))
+        self._show_problems()
+        summary = (desk_summary(overview) if overview.get("ok")
+                   else overview.get("message") or "Could not read the desk.")
+        self.frame.set_status(summary)
+        return f"{problem_count(self.rows, self.hidden)} {summary}" if reply.get("ok") else summary
+
+    def _show_problems(self):
+        """The list, keeping the chosen problem, or the place in the list once it has gone."""
+        reply, chosen, index = self.reply, self._chosen(), self.list.GetSelection()
+        ignored = reply.get("ignored") or []
+        found = reply.get("problems") or []
+        self.rows = [p for p in found if p["id"] not in ignored]
+        self.hidden = len(found) - len(self.rows)
+        if reply.get("ok"):
+            labels = [p["text"] for p in self.rows] or [
+                problem_count([], self.hidden) if self.hidden else NO_PROBLEMS]
+        else:
+            labels = ["Not checked: the desk could not be read."]
+        labels += reply.get("unchecked") or []
+        set_items(self.list, labels)
+        ids = [p["id"] for p in self.rows]
+        select(self.list, ids.index(chosen["id"]) if chosen and chosen["id"] in ids
+               else max(0, min(index, len(self.rows) - 1)))
+        self._show_fix()
+        if self.back.IsShown() != bool(ignored):
+            if not ignored and wx.Window.FindFocus() is self.back:
+                self.list.SetFocus()
+            self.back.Show(bool(ignored))
+            self.Layout()
+        label = f"Bring back {len(ignored)} ignored"
+        if ignored and self.back.GetLabel() != label:
+            self.back.SetLabel(label)
+
+    def _chosen(self):
+        index = self.list.GetSelection()
+        return self.rows[index] if 0 <= index < len(self.rows) else None
+
+    def _show_fix(self):
+        chosen = self._chosen()
+        set_text(self.fix, chosen["fix"] if chosen else NOTHING_WRONG)
+        label = f"Go to {chosen['go'][2]}".replace("&", "&&") if chosen and chosen["go"] else GO
+        if self.go.GetLabel() != label:
+            self.go.SetLabel(label)
+            self.Layout()
+
+    def _on_list_key(self, event):
+        if (event.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER)
+                and not event.GetModifiers()):
+            self._on_go(event)
+        else:
+            event.Skip()
+
+    def _on_go(self, _event):
+        chosen = self._chosen()
+        if chosen is None:
+            self.frame.say(NOTHING_WRONG)
+        elif chosen["go"] is None:
+            self.frame.say(f"AccessCaster cannot change this one. {chosen['fix']}")
+        else:
+            self.frame.go_to(*chosen["go"][:2])
+
+    def _on_ignore(self, _event):
+        chosen = self._chosen()
+        if chosen is None:
+            self.frame.say("There is nothing to ignore.")
+            return
+        call(self, setup_check.action_ignore, chosen["id"],
+             done=lambda reply: self._ignored(reply, "Ignored."))
+
+    def _on_back(self, _event):
+        call(self, setup_check.action_bring_back,
+             done=lambda reply: self._ignored(reply, "Brought back."))
+
+    def _ignored(self, reply, done):
+        if not reply.get("ok"):
+            self.frame.say(reply.get("message") or "That did not work.")
+            return
+        self.reply["ignored"] = reply["ignored"]
+        self._show_problems()
+        # The list reads what is left as it takes the focus, so only the press is confirmed.
+        self.list.SetFocus()
+        wx.CallLater(AFTER_FOCUS_MS, self.frame.say, done)
 
 
 class HardwarePage(_Reader, scrolled.ScrolledPanel):
@@ -493,7 +611,7 @@ class HardwarePage(_Reader, scrolled.ScrolledPanel):
                                                   reply.get("firmware_update"),
                                                   reply.get("firmware_untested")))
             self._show_install(reply.get("firmware_update"))
-            self.section.state.read()       # the summary names a waiting update
+            self.section.check.read()       # the summary names a waiting update
         report(self, ("Firmware check", "Firmware check failed"), reply)
         self.check.SetFocus()
 
@@ -721,7 +839,7 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
         # Back on, the readings it has just revealed are from before it went off.
         if self.wifi.box.GetValue():
             self.read()
-        self.section.state.read()           # the summary says when the unit is offline
+        self.section.check.read()           # the summary says when the unit is offline
 
     def _refused(self):
         refusal = self._guard()
@@ -792,7 +910,7 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
         self._focus_wifi()
         if reply.get("ok"):
             self.read()
-            self.section.state.read()
+            self.section.check.read()
 
     def _focus_wifi(self):
         """The wifi step there is now: Disconnect while a network is set up, Scan while not, the
@@ -823,4 +941,4 @@ class NetworkPage(_Reader, scrolled.ScrolledPanel):
         self._focus_wifi()
         # A join that fails still leaves the name stored on the unit, which Disconnect follows.
         self.read()
-        self.section.state.read()
+        self.section.check.read()

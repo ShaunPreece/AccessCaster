@@ -21,6 +21,7 @@ CLSID_MMDeviceEnumerator = GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}")
 
 # Data flow and state constants from mmdeviceapi.h.
 RENDER, CAPTURE = 0, 1
+ROLE_CONSOLE = 0
 STATE_ACTIVE, STATE_ALL = 0x1, 0xF
 CLSCTX_ALL = 0x17
 STGM_READ = 0

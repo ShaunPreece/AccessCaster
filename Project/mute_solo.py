@@ -22,13 +22,31 @@ import rcp_transfer
 import wording
 
 
+def outputs_past_mute(levels: dict, state: dict, sources) -> list:
+    """The labels of the outputs that keep playing a muted channel (matrix source codes `sources`),
+    from `rcp_read.read_matrix_levels` and `read_matrix_state`: those on Custom with the source
+    unlinked at a level of its own. A mute reaches a mix only through a cross-point that follows
+    the fader."""
+    still = []
+    for o in output_mixes.active_matrix().outputs:
+        oi = o["index"]
+        if levels["modes"].get(oi) != desk_labels.CUSTOM:
+            continue
+        for s in sources:
+            cell = levels["levels"].get(oi, {}).get(s) or {}
+            if (cell.get("linked") is False and (cell.get("level") or 0) > 0
+                    and not state["excluded"].get(oi, {}).get(s)):
+                still.append(o["label"])
+                break
+    return still
+
+
 def _mute_reach_message(who: str, sources) -> str:
     """What a mute of `who` (matrix source codes `sources`) actually silences. CALLER HOLDS THE HID
     LOCK.
 
-    A mute reaches each mix only through the cross-points that follow the fader. A Custom output
-    with that source UNLINKED at a manual level keeps playing it, so the sentence names every such
-    output instead of claiming silence everywhere. A cached dump is enough: muting moves no link
+    The sentence names every output that still plays it (`outputs_past_mute`) instead of claiming
+    silence everywhere. A cached dump is enough: muting moves no link
     and no level. If the grid cannot be read, the reply says so rather than guessing either way."""
     try:
         blob = desk_access.desk_now()
@@ -38,16 +56,7 @@ def _mute_reach_message(who: str, sources) -> str:
         lv = ex = {"ok": False}
     if not (lv.get("ok") and ex.get("ok")):
         return f"{who} muted. Could not check whether any output still hears it."
-    still = []
-    for oi, label in ((o["index"], o["label"]) for o in output_mixes.active_matrix().outputs):
-        if lv["modes"].get(oi) != desk_labels.CUSTOM:
-            continue
-        for s in sources:
-            cell = lv["levels"].get(oi, {}).get(s) or {}
-            if (cell.get("linked") is False and (cell.get("level") or 0) > 0
-                    and not ex["excluded"].get(oi, {}).get(s)):
-                still.append(label)
-                break
+    still = outputs_past_mute(lv, ex, sources)
     if not still:
         return f"{who} muted; it is silent in every mix."
     verb = "hears" if len(still) == 1 else "hear"

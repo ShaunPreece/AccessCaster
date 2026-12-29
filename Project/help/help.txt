@@ -27,7 +27,7 @@ And extra features AccessCaster has added:
 - Keyboard shortcuts that work in any program, from over 100 commands.
 - Playing SMART pads from the keyboard.
 - Level meters in words, telling you when something clips or goes silent.
-- A summary of the whole desk's current state in one place.
+- A setup check that finds likely mistakes and says how to fix them, with the whole desk's state in one place.
 
 Some things still need the desk's touchscreen, for now:
 
@@ -359,8 +359,8 @@ Puts every setting and every SMART pad back as the desk left the factory, includ
 
 The desk itself: how it is right now, its hardware and firmware, the settings it otherwise keeps on its touchscreen, and its wireless connections. Settings for AccessCaster itself are on App settings.
 
-* Current state
-The whole desk in one summary: what is muted or soloed, every fader level, anything unusual about the routing, and the pad bank. Look here first when something sounds wrong. The status bar carries the parts that need your attention, wherever you are in the window.
+* Setup check
+Looks for settings that are probably mistakes, such as a condenser mic with no phantom power, a caller hearing themselves, or a muted channel that can still be heard. Choose one to hear what to do about it, and press Enter to go to the page that changes it. Ignore this hides one you meant to set, on this desk only. It checks settings, not sound, so it cannot tell that a cable is loose or that another program is using the wrong device. Below the list is the desk's state: what is muted or soloed, every fader level, the routing and the pad bank. The status bar carries the parts that need your attention, wherever you are in the window.
 
 * Hardware
 Whether a card or drive is in and how much recording time is left, the recorder, the firmware, and whether a network cable is in. Check for a firmware update asks RODE whether there is a newer version, and Install firmware installs it: the desk downloads it itself, installs it and restarts, which takes about five minutes. The desk's audio stops while it restarts, so a screen reader speaking through it goes quiet until it is back. RODE offers no way back to an older version. Last is a technical section for troubleshooting.
@@ -425,7 +425,7 @@ If your screen reader speaks through the RODECaster, anything that stops the des
 
 ## I can't hear a channel
 
-Look at Device, Current state first: it says what is muted or soloed, and where every fader is.
+Look at Device, Setup check first: it lists likely problems, then what is muted or soloed and where every fader is.
 
 - A solo on any other channel puts only that channel in your headphones. Clear every solo on Channels puts things back.
 - If muting a channel no longer silences it in your headphones, a headphone output has been left on Custom. Reset all output mixes on Routing fixes it.

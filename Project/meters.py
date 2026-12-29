@@ -15,6 +15,8 @@ The platform supplies:
     "flow" (`PLAYBACK` or `RECORDING`), "state" (in words), "active" and "role": "chat" for the
     desk's Chat return input, "" for anything else or for an input the platform cannot tell apart.
     Never raises.
+  - `default_output()`: the name of the output programs play to unless told otherwise, or "" when
+    it cannot be read.
   - `remote_session()`: True when this session cannot reach the console's audio devices.
   - `EndpointReader(endpoint_id)`: one endpoint held open for polling, made, read and closed on ONE
     thread. `name`; `is_capture`; `wake_failed`, True when an input's level cannot be read because
@@ -39,14 +41,14 @@ import write_guard
 from wording import OS_NAME
 
 if sys.platform == "win32":
-    from win.meters import (EndpointReader, list_endpoints, read_level, remote_session,
-                            write_level, write_mute)
+    from win.meters import (EndpointReader, default_output, list_endpoints, read_level,
+                            remote_session, write_level, write_mute)
 elif sys.platform == "darwin":
-    from mac.meters import (EndpointReader, list_endpoints, read_level, remote_session,
-                            write_level, write_mute)
+    from mac.meters import (EndpointReader, default_output, list_endpoints, read_level,
+                            remote_session, write_level, write_mute)
 elif sys.platform == "linux":
-    from linux.meters import (EndpointReader, list_endpoints, read_level, remote_session,
-                              write_level, write_mute)
+    from linux.meters import (EndpointReader, default_output, list_endpoints, read_level,
+                              remote_session, write_level, write_mute)
 else:
     raise ImportError(f"No level meters for {sys.platform}: the Windows ones are win/meters.py")
 
@@ -60,6 +62,11 @@ DESK_HINTS = ("rodecaster", "rødecaster")
 def is_desk_endpoint(name: str) -> bool:
     low = (name or "").lower()
     return any(h in low for h in DESK_HINTS)
+
+
+def plays_to_desk(output: str = "") -> bool:
+    """Whether the output of that name, or with none the system's default, is the desk."""
+    return is_desk_endpoint(output or default_output())
 
 
 def named_role(name: str, flow: str) -> str:
@@ -191,6 +198,12 @@ HOT = 0.5                        # about -6 dBFS
 HEALTHY = 0.126                  # about -18 dBFS
 
 
+# The system's own level for a desk input outside these is worth telling the user about. The desk's
+# Chat input sits at -1.08 dB and cannot be moved, so the lower one leaves it room.
+BOOSTED_DB = 1.0
+LOWERED_DB = -3.0
+
+
 def level_note(volume_db: float) -> str:
     """A sentence about the system's own level for this endpoint, or "" when it is close to unity.
 
@@ -199,11 +212,11 @@ def level_note(volume_db: float) -> str:
     makes anything the desk sends above -7.67 dBFS clip in Windows while the desk is fine. The
     advice points at the app's dB control, which can land exactly on unity where the slider cannot.
     """
-    if volume_db > 1.0:
+    if volume_db > BOOSTED_DB:
         return (f"{OS_NAME} is adding {volume_db:.1f} dB to this input, so it will clip in {OS_NAME} "
                 f"before the desk does. Use Set it to no change below, then set your gain on the "
                 f"desk itself.")
-    if volume_db < -3.0:
+    if volume_db < LOWERED_DB:
         return (f"{OS_NAME} is taking {abs(volume_db):.1f} dB off this input, so everything reads "
                 f"lower here than the desk is really sending.")
     return ""

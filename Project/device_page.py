@@ -1,7 +1,7 @@
 """
-AccessCaster - the Device page: the Current state report, Hardware, and Desk settings, with
-MIDI control; and the connected desk's status, whose USB serial files every per-device preference
-(`desk_record`).
+AccessCaster - the Device page: the desk's state (shown on Setup check, whose problem list is
+setup_check.py), Hardware, and Desk settings, with MIDI control; and the connected desk's status,
+whose USB serial files every per-device preference (`desk_record`).
 Wireless connections is network.py, and the firmware is firmware.py.
 """
 
@@ -33,7 +33,7 @@ from desk_labels import (  # what each setting is called, shared with the announ
 # `storageVolumeState` is left out because a recording ticks its free space down throughout.
 HARDWARE_PROPS = frozenset(("recordState", "recordingTotalCount", "systemFirmwareVersion",
                             "wiredConnected") + desk_firmware.UPDATE_PROPS)
-# What Device > Current state and the status bar show from `overview` that no event of the
+# What Device > Setup check and the status bar show from `overview` that no event of the
 # window's own desk state (`native/desk_state`) reports: the pad bank, and a firmware update, which
 # an automatic check (`firmware_auto`) finds with nothing on the window changing.
 SUMMARY_PROPS = frozenset(("selectedBank",) + desk_firmware.UPDATE_PROPS)
@@ -235,7 +235,7 @@ def action_set_midi(on: bool) -> dict:
 
 
 # ----------------------------------------------------------------------------
-# THE CURRENT STATE REPORT - what is muted, soloed and unusual, from one dump.
+# THE DESK STATE REPORT - what is muted, soloed and unusual, from one dump.
 
 def _overview_routing(blob: bytes) -> dict:
     """Routing reported BY EXCEPTION: only what differs from the usual, never the full grid.
@@ -339,8 +339,30 @@ def _overview_recording(blob: bytes):
     return None
 
 
+def read_desk(fresh: bool = True) -> tuple:
+    """(dump, None), or (None, the reply that says why there is none). `fresh` False takes the desk
+    model's picture where that can be trusted (`desk_access.desk_now`): for the re-build after each
+    push."""
+    dev = devices.get_active_device()
+    try:
+        with desk_access.hid_lock:
+            return (rcp_read.read_model_stable() if fresh else desk_access.desk_now()), None
+    except rcp_hid.NoDesk as exc:
+        return None, {"ok": False, "device_name": exc.audio_only or dev.name, "message": str(exc),
+                      "audio_only": exc.audio_only}
+    except Exception as exc:
+        return None, {"ok": False, "device_name": dev.name,
+                      "message": f"Could not read the desk: {exc}"}
+
+
 def overview(fresh: bool = True) -> dict:
-    """The Device page's opening summary: what is muted, what is soloed, where every fader sits,
+    """`overview_of` the desk now, or the reason it could not be read (`read_desk`)."""
+    blob, refusal = read_desk(fresh)
+    return refusal or overview_of(blob)
+
+
+def overview_of(blob: bytes) -> dict:
+    """The desk's state in one summary: what is muted, what is soloed, where every fader sits,
     anything unusual about the routing, and the current bank.
 
     Why it exists: these facts otherwise live on four different pages, and mute and solo have no
@@ -356,21 +378,10 @@ def overview(fresh: bool = True) -> dict:
     and is present on every cross-point in that source's row, physical faders included, so we read
     it from the row's first cell.
 
-    `fresh` False builds it from the desk model where that can be trusted
-    (`desk_access.desk_now`): for the re-build after each push. Everything here is pushed when it
-    changes, physical fader moves included (as `mixLevelWithAnchor`), except a card's or drive's
-    free space, which only a read brings up to date."""
+    Everything here is pushed when it changes, physical fader moves included (as
+    `mixLevelWithAnchor`), except a card's or drive's free space, which only a read brings up to
+    date."""
     dev = devices.get_active_device()
-    try:
-        with desk_access.hid_lock:
-            blob = rcp_read.read_model_stable() if fresh else desk_access.desk_now()
-    except rcp_hid.NoDesk as exc:
-        return {"ok": False, "device_name": exc.audio_only or dev.name, "message": str(exc),
-                "audio_only": exc.audio_only}
-    except Exception as exc:
-        return {"ok": False, "device_name": dev.name,
-                "message": f"Could not read the desk: {exc}"}
-
     spec = dev.fader
     vec = rcp_read.strip_values(blob, "channelInputSource")
     mutes = rcp_read.strip_values(blob, "channelOutputMute")
@@ -440,6 +451,7 @@ def overview(fresh: bool = True) -> dict:
                                 blob, rcp_transfer.SIPCALLING, "sipCallHostingEnabled"))),
             "faders": faders,
             "monitor_percent": wording.percent(mon) if mon is not None else None,
+            "monitor_muted": bool(rcp_read.keyed_value(blob, rcp_transfer.OUTPUT, "outputMonMute")),
             "bank": (bank + 1) if bank is not None else None,   # the desk numbers banks from 0
             "levels_ok": shape_ok,
             "levels_reason": "" if shape_ok else rcp_read.matrix_shape_refusal(

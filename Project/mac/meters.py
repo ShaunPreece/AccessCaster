@@ -30,6 +30,13 @@ def remote_session() -> bool:
     return False
 
 
+def default_output() -> str:
+    try:
+        return core_audio.default_output_name()
+    except OSError:
+        return ""
+
+
 def _endpoint_id(flow: str, uid: str) -> str:
     return f"{flow}:{uid}"
 

@@ -40,6 +40,15 @@ def remote_session() -> bool:
         return False
 
 
+def default_output() -> str:
+    with ca.apartment():
+        try:
+            return ca.friendly_name(
+                ca.enumerator().GetDefaultAudioEndpoint(ca.RENDER, ca.ROLE_CONSOLE))
+        except Exception:
+            return ""
+
+
 def list_endpoints() -> list:
     from meters import named_role        # `meters` imports this module
     out = []

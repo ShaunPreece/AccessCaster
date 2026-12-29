@@ -27,6 +27,7 @@ def _code(text: str) -> int:
 
 _SYSTEM_OBJECT = 1
 _DEVICES = _code("dev#")
+_DEFAULT_OUTPUT = _code("dOut")
 _NAME = _code("lnam")
 _UID = _code("uid ")
 _STREAM_CONFIGURATION = _code("slay")
@@ -122,6 +123,11 @@ def devices() -> list[Device]:
     return [Device(id=i, name=_string(i, _NAME), uid=_string(i, _UID),
                    inputs=_channels(i, _SCOPE_INPUT), outputs=_channels(i, _SCOPE_OUTPUT))
             for i in ids]
+
+
+def default_output_name() -> str:
+    (device_id,) = struct.unpack("=I", _raw(_SYSTEM_OBJECT, _DEFAULT_OUTPUT))
+    return _string(device_id, _NAME)
 
 
 def _has(object_id: int, selector: int, scope: int, element: int = _ELEMENT_MAIN) -> bool:

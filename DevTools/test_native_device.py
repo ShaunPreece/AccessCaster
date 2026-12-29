@@ -1,5 +1,5 @@
-"""The native window's Device section (Project/native/device_section.py), offline: the Current state
-report and the status bar's summary from an overview, kept current from the desk's pushes, the
+"""The native window's Device section (Project/native/device_section.py), offline: Setup check's
+problem list and desk state, and the status bar's summary, kept current from the desk's pushes, the
 hardware and wireless readings in words, the unit settings built from their spec (a value
 off the list kept as it is, a read-only desk refused and said), the wifi controls shown only with
 the radio on, a scan filling in the name to join, and F5 reading only the page shown. Nothing is
@@ -19,6 +19,7 @@ import desk_firmware
 import device_page
 import desk_labels
 import network
+import setup_check
 import wx
 from _native_fakes import FakeFrame as BaseFrame, FakeJob
 from _testkit import check, check_in, check_not_in, check_true
@@ -49,7 +50,7 @@ def overview(**values):
     return data
 
 
-# ---- the Current state report and the desk summary ---------------------------------------------
+# ---- the desk state report and the desk summary ------------------------------------------------
 lines = device_section.overview_lines(overview(muted=[{"label": "Mic 2"}]))
 check("the report names the desk first", lines[0], "RODECaster Pro II connected.")
 check_in("a mute is named", "Muted: Mic 2.", "\n".join(lines))
@@ -58,6 +59,9 @@ check_in("every fader level is listed",
          "Fader levels: Mic 1 70 percent, fader 2 empty.", "\n".join(lines))
 check_in("the bank says it is the one selected", "Currently selected SMART pad bank: 2.",
          "\n".join(lines))
+lines = device_section.overview_lines(overview(effects=["echo on Mic 1"], monitor_muted=True))
+check_in("an effect left on is a fact", "Effects: echo on Mic 1.", "\n".join(lines))
+check_in("so is a muted monitor", "Monitor speaker level: 40 percent, muted.", "\n".join(lines))
 lines = device_section.overview_lines(overview(
     firmware_untested={"version": "1.6.8", "tested": "1.7.3", "installable": True},
     levels_ok=False,
@@ -149,7 +153,7 @@ for view in section.views:
         (name, announce) if full else (name, announce, "model")))(type(view).__name__)
 frame.desk.listener("read", None)
 check("the desk state's first read reads every page", reads,
-      [("StatePage", False), ("HardwarePage", False), ("UnitPage", False),
+      [("CheckPage", False), ("HardwarePage", False), ("UnitPage", False),
        ("NetworkPage", False)])
 frame.desk.listener("read", None)
 frame.desk.listener("changed", {"Mic 1"})
@@ -158,7 +162,7 @@ check("but the summary is due", section._summary_timer is not None, True)
 section._summary_timer.Stop()
 section._summary_due()
 check("and then re-builds the overview alone, from the desk model", reads[4:],
-      [("StatePage", False, "model")])
+      [("CheckPage", False, "model")])
 frame.desk.listener("levels", None)
 check("a level change is not in the summary, so it reads nothing", section._summary_timer.IsRunning(),
       False)
@@ -168,19 +172,22 @@ check("F5 reads only the page shown, and says so", reads[-1], ("NetworkPage", Tr
 check("and nothing else", len(reads), 6)
 section.network.Hide()
 asked = []
-with _testkit.patched((device_page, {"overview": lambda fresh=True: asked.append(fresh) or {}})):
-    type(section.state).fetch(section.state, True)
-    type(section.state).fetch(section.state, False)
-check("a read asks the desk, a re-build the desk model", asked, [True, False])
-section.state.Show()
-check("opening Current state reads the desk: free space is never pushed", reads[-1],
-      ("StatePage", False))
-section.state.Hide()
+with _testkit.patched((setup_check, {"run": lambda fresh=True, computer=None: asked.append(
+        (fresh, computer)) or {}})):
+    section.check.reply = {"computer": ([], [])}
+    type(section.check).fetch(section.check, True)
+    type(section.check).fetch(section.check, False)
+check("a read asks the desk and this computer, a re-build the desk model and what this computer "
+      "last said", asked, [(True, None), (False, ([], []))])
+section.check.Show()
+check("opening Setup check reads the desk: free space is never pushed", reads[-1],
+      ("CheckPage", False))
+section.check.Hide()
 followed = {type(fn.__self__._read.__self__).__name__: names
             for names, fn in frame.desk.watched}
-check("Hardware, Desk settings and Wireless connections follow what they show, and the summary "
-      "the pad bank and a firmware update", followed,
-      {"StatePage": {"selectedBank", *desk_firmware.UPDATE_PROPS},
+check("every page follows what it shows, and Setup check the pad bank and a firmware update for "
+      "the summary", followed,
+      {"CheckPage": {"selectedBank", *desk_firmware.UPDATE_PROPS, *setup_check.PROPS},
        "HardwarePage": set(device_page.HARDWARE_PROPS), "UnitPage": set(device_page.UNIT_SETTING_PROPS),
        "NetworkPage": set(network.PROPS)})
 taken = []
@@ -191,7 +198,7 @@ for page in section.views:
     except TypeError:
         pass
 check("every page's fetch takes `full` by keyword, as the reader passes it", taken,
-      ["StatePage", "HardwarePage", "UnitPage", "NetworkPage"])
+      ["CheckPage", "HardwarePage", "UnitPage", "NetworkPage"])
 
 # ---- a read the desk's pushes ask for leaves the USB facts alone --------------------------------
 frame = FakeFrame()
@@ -214,14 +221,71 @@ check("and putting it on the page leaves the USB facts as they were",
 
 # ---- the summary goes to the status bar, not to speech -----------------------------------------
 frame = FakeFrame()
-state = device_section.DeviceSection(frame).state
-said = state.shown(overview(muted=[{"label": "Mic 2"}]))
+page = device_section.DeviceSection(frame).check
+
+
+def checked(*problems, ignored=(), unchecked=(), **state):
+    return {"ok": True, "overview": overview(**state), "problems": list(problems),
+            "ignored": list(ignored), "unchecked": list(unchecked), "computer": ([], [])}
+
+
+PHANTOM = {"id": "phantom:Mic1", "text": "Mic 1 is silent.", "fix": "Turn on 48V.",
+           "go": ("channels", "Mic1", "Rock & roll")}
+LEVEL = {"id": "computer-level:Main", "text": "Main is boosted.", "fix": "Lower it.", "go": None}
+
+said = page.shown(checked(muted=[{"label": "Mic 2"}]))
 check_in("the status bar carries the summary", "Muted: Mic 2.", frame.status[-1])
-check("and F5 says the same", said, frame.status[-1])
+check("and F5 says how many problems, then the same", said,
+      "No setup problems found. " + frame.status[-1])
 check("nothing is spoken on its own", frame.said, [])
-check_in("the report is on the page", "Muted: Mic 2.", state.report.GetValue())
-state.shown({"ok": False, "message": "No desk."})
+check_in("the desk's state is on the page", "Muted: Mic 2.", page.report.GetValue())
+
+# ---- the problem list --------------------------------------------------------------------------
+check("a desk with no problems says so, and only about what is checked", page.list.GetStrings(),
+      [device_section.NO_PROBLEMS])
+page._on_go(None)
+page._on_ignore(None)
+check("with nothing chosen the buttons say why", frame.said,
+      ["Nothing to do.", "There is nothing to ignore."])
+said = page.shown(checked(PHANTOM, LEVEL, unchecked=["Not checked: the mixes."]))
+check("each problem is an item, then what could not be checked", page.list.GetStrings(),
+      ["Mic 1 is silent.", "Main is boosted.", "Not checked: the mixes."])
+check_true("F5 counts the problems alone", said.startswith("2 things to check. "))
+check("the first is chosen, with what to do and the page that does it",
+      (page.list.GetSelection(), page.fix.GetValue(), page.go.GetLabelText()),
+      (0, "Turn on 48V.", "Go to Rock & roll"))
+went = []
+frame.go_to = lambda *where: went.append(where)
+page._on_go(None)
+check("which the button opens", went, [("channels", "Mic1")])
+page.list.SetSelection(1)
+page._show_fix()
+page._on_go(None)
+check("a problem this computer has to fix says how instead", (went[1:], frame.said[-1]),
+      ([], "AccessCaster cannot change this one. Lower it."))
+page.shown(checked(LEVEL))
+check("a re-build keeps the chosen problem as the list shortens",
+      (page.list.GetSelection(), page.fix.GetValue()), (0, "Lower it."))
+page.shown(checked(PHANTOM, LEVEL))
+check("and as it grows", page.list.GetStringSelection(), "Main is boosted.")
+check("with nothing ignored there is nothing to bring back", page.back.IsShown(), False)
+page._ignored({"ok": True, "ignored": ["computer-level:Main"]}, "Ignored.")
+check("an ignored problem leaves the list, and the choice moves to a neighbour",
+      (page.list.GetStrings(), page.fix.GetValue()), (["Mic 1 is silent."], "Turn on 48V."))
+check("and can be brought back", (page.back.IsShown(), page.back.GetLabel()),
+      (True, "Bring back 1 ignored"))
+page._ignored({"ok": True, "ignored": ["computer-level:Main", "phantom:Mic1", "solo"]}, "Ignored.")
+check("a list emptied by ignoring never says that nothing was found, and counts only what the desk "
+      "has", page.list.GetStrings(), ["Nothing else to check. 2 ignored."])
+page._ignored({"ok": True, "ignored": []}, "Brought back.")
+check("which puts it back", (len(page.rows), page.back.IsShown()), (2, False))
+page.shown({"ok": False, "overview": {"ok": False, "message": "No desk."}, "problems": [],
+            "unchecked": [], "ignored": []})
 check("an unread desk's status is the reason", frame.status[-1], "No desk.")
+check("and its list never says that nothing is wrong", page.list.GetStrings(),
+      ["Not checked: the desk could not be read."])
+page.shown({"ok": False, "message": "It broke."})
+check("a failed call is its message", frame.status[-1], "It broke.")
 
 # ---- the firmware install ----------------------------------------------------------------------
 frame = FakeFrame()

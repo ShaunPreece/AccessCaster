@@ -74,6 +74,9 @@ EXCLUDED = {
     # The same for which stereo channels have their pan sides linked: each link holds where that
     # desk's legs were when it was made.
     "pan_links": "it records pan positions on one particular desk",
+    # What Setup check leaves out, filed under each desk's serial: carried over, it would hide a
+    # problem on a computer whose user never chose to.
+    "setup_check_ignored": "it names what was ignored on the desks used with this computer",
     # THIS COPY'S UPDATE STATE (app_updates.py). When it last looked, the version it turned down
     # and an install in flight all describe the copy on this computer, which may be on another
     # version; carried over, a skip would hide a release the other machine never saw.
